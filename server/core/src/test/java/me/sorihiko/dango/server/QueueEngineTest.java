@@ -54,6 +54,26 @@ class QueueEngineTest {
             for (int i = 0; i < required[c]; i++) assertEquals(i == required[c] - 1, e.vote("listener" + i));
         }
     }
+    @Test void voterNamesKeepTheirOrderAndOriginalInitiatorUntilAllVotesAreGone() {
+        QueueEngine e = engine(3, 0);
+        for (int i = 0; i < 21; i++) e.subscribe("listener" + i);
+        e.add("listener0", "Alice", song(1)); e.selectNext(); e.ready();
+        assertFalse(e.vote("listener0", "Alice"));
+        assertFalse(e.vote("listener1", "Bob"));
+        assertFalse(e.vote("listener0", "Duplicate name"));
+        assertEquals("Alice", e.voteInitiator()); assertEquals(List.of("Alice", "Bob"), e.voterNames());
+        List<String> snapshot = e.voterNames();
+        assertFalse(e.unsubscribe("listener0"));
+        assertEquals("Alice", e.voteInitiator()); assertEquals(List.of("Bob"), e.voterNames());
+        assertEquals(List.of("Alice", "Bob"), snapshot);
+        assertFalse(e.unsubscribe("listener1"));
+        assertEquals("", e.voteInitiator()); assertTrue(e.voterNames().isEmpty());
+        assertFalse(e.vote("listener2", "Carol")); assertEquals("Carol", e.voteInitiator());
+        var saved = e.save();
+        e.restore(saved); assertEquals("", e.voteInitiator()); assertTrue(e.voterNames().isEmpty());
+        e.subscribe("listener2"); e.vote("listener2", "Carol");
+        e.skip(); assertEquals("", e.voteInitiator()); assertTrue(e.voterNames().isEmpty());
+    }
     @Test void nonVoterLeavingCanReachTheLowerThreshold() {
         QueueEngine e = engine(3, 0);
         for (int i = 0; i < 7; i++) e.subscribe("listener" + i);

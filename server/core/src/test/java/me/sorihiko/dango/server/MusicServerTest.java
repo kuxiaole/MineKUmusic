@@ -295,6 +295,8 @@ class MusicServerTest {
             await(() -> wire.prompts.size() == 7);
             assertTrue(wire.prompts.stream().noneMatch(p -> p.player().equals(observer.id())));
             assertTrue(wire.prompts.stream().allMatch(p -> p.command().equals("/minekumusic vote " + instance) && p.text().contains("1/2")));
+            assertTrue(wire.prompts.stream().allMatch(p -> p.text().contains("发起者：" + a.name())
+                    && p.text().contains("已投票：" + a.name())));
             String[] click = wire.prompts.getFirst().command().substring("/minekumusic ".length()).split(" ");
             server.command(a, click);
             await(() -> wire.chat.stream().anyMatch(c -> c.player().equals(a.id()) && c.text().equals("你已经为这首歌投过票了")));
@@ -306,6 +308,8 @@ class MusicServerTest {
             assertNotEquals(instance, next);
             assertEquals(102, wire.last(a.id(), "audio").getAsJsonObject("current").getAsJsonObject("track").get("id").getAsLong());
             assertEquals(7, wire.chat.stream().filter(c -> c.text().contains("\u5207\u6b4c\u6295\u7968\u5df2\u901a\u8fc7")).count());
+            assertTrue(wire.chat.stream().filter(c -> c.text().contains("切歌投票已通过")).allMatch(c ->
+                    c.text().contains("发起者：" + a.name()) && c.text().contains("已投票：" + a.name() + "、" + b.name())));
             assertTrue(wire.chat.stream().noneMatch(c -> c.player().equals(observer.id())));
             server.command(listeners.get(2), click);
             await(() -> wire.chat.stream().anyMatch(c -> c.text().equals("歌曲已切换，这条切歌投票已失效")));
@@ -316,6 +320,60 @@ class MusicServerTest {
             await(() -> wire.last(a.id(), "snapshot").get("instance").getAsString().equals(next));
             assertEquals(0, wire.last(a.id(), "snapshot").get("votes").getAsInt());
             assertEquals(7, wire.prompts.size()); assertTrue(wire.errors.isEmpty(), wire.errors.toString());
+            var nextVoter = listeners.get(2);
+            send(server, nextVoter, "vote"); await(() -> wire.prompts.size() == 14);
+            assertTrue(wire.prompts.subList(7, 14).stream().allMatch(p -> p.text().contains("发起者：" + nextVoter.name())
+                    && p.text().contains("已投票：" + nextVoter.name()) && !p.text().contains(a.name()) && !p.text().contains(b.name())));
+        }
+    }
+    @Test void votePromptsShowEveryVoterAndNewSubscribersReceiveTheNames() throws Exception {
+        Wire wire = new Wire(); var listeners = new ArrayList<MusicServer.Peer>();
+        for (int i = 0; i < 14; i++) listeners.add(peer("Voter " + i));
+        var a = listeners.get(0); var b = listeners.get(1); var late = peer("Late listener");
+        try (MusicServer server = server(wire)) {
+            for (var listener : listeners) { send(server, listener, "hello"); send(server, listener, "subscribe"); }
+            JsonObject request = new JsonObject(); request.addProperty("songId", 101);
+            send(server, a, "request", "request", request); await(() -> !wire.of(a.id(), "audio").isEmpty());
+            send(server, a, "vote"); await(() -> wire.prompts.size() == 14);
+            server.command(b, new String[]{"vote"}); await(() -> wire.prompts.size() == 28);
+            assertTrue(wire.prompts.subList(14, 28).stream().allMatch(p -> p.text().contains("2/3")
+                    && p.text().contains("发起者：" + a.name()) && p.text().contains("已投票：" + a.name() + "、" + b.name())));
+            send(server, late, "hello"); send(server, late, "subscribe");
+            await(() -> wire.prompts.size() == 29);
+            var prompt = wire.prompts.getLast();
+            assertEquals(late.id(), prompt.player());
+            assertTrue(prompt.text().contains("发起者：" + a.name()));
+            assertTrue(prompt.text().contains("已投票：" + a.name() + "、" + b.name()));
+            assertTrue(wire.errors.isEmpty(), wire.errors.toString());
+        }
+    }
+    @Test void oneVoteThatImmediatelySkipsStillShowsTheInitiatorAndVoter() throws Exception {
+        Wire wire = new Wire(); var a = peer("Solo voter");
+        try (MusicServer server = server(wire)) {
+            send(server, a, "hello"); send(server, a, "subscribe");
+            JsonObject request = new JsonObject(); request.addProperty("songId", 101);
+            send(server, a, "request", "request", request); await(() -> !wire.of(a.id(), "audio").isEmpty());
+            send(server, a, "vote");
+            await(() -> wire.chat.stream().anyMatch(c -> c.text().contains("切歌投票已通过")));
+            assertTrue(wire.chat.stream().filter(c -> c.text().contains("切歌投票已通过")).allMatch(c ->
+                    c.text().contains("发起者：Solo voter") && c.text().contains("已投票：Solo voter")));
+            assertTrue(wire.prompts.isEmpty()); assertTrue(wire.errors.isEmpty(), wire.errors.toString());
+        }
+    }
+    @Test void forcedSkipsIdentifyTheAdministratorOrConsoleToChannelListeners() throws Exception {
+        Wire wire = new Wire(); var a = peer("Listening player");
+        var admin = new MusicServer.Peer(UUID.randomUUID(), "Named administrator", true, true, true, true);
+        try (MusicServer server = server(wire)) {
+            send(server, a, "hello"); send(server, a, "subscribe");
+            for (var actor : List.of(admin, MusicServer.console())) {
+                JsonObject request = new JsonObject(); request.addProperty("songId", 101);
+                int audioCount = wire.of(a.id(), "audio").size();
+                send(server, a, "request", UUID.randomUUID().toString(), request);
+                await(() -> wire.of(a.id(), "audio").size() > audioCount);
+                server.command(actor, new String[]{"skip"});
+                await(() -> wire.chat.stream().anyMatch(c -> c.player().equals(a.id()) && c.text().contains("操作人：" + actor.name())));
+            }
+            assertTrue(wire.errors.isEmpty(), wire.errors.toString());
         }
     }
     @Test void unsubscribeCanPassVoteAndAnnouncesOnlyToRemainingListeners() throws Exception { leavingCanPassVote(false); }
@@ -333,6 +391,8 @@ class MusicServerTest {
             await(() -> wire.last(a.id(), "snapshot").get("current").isJsonNull());
             var announcements = wire.chat.stream().filter(c -> c.text().contains("\u5207\u6b4c\u6295\u7968\u5df2\u901a\u8fc7")).toList();
             assertEquals(6, announcements.size());
+            assertTrue(announcements.stream().allMatch(c -> c.text().contains("发起者：" + a.name())
+                    && c.text().contains("已投票：" + a.name()) && !c.text().contains(leaving.name())));
             assertTrue(announcements.stream().noneMatch(c -> c.player().equals(leaving.id())));
             assertEquals(6, wire.last(a.id(), "snapshot").get("listeners").getAsInt());
             assertTrue(wire.errors.isEmpty(), wire.errors.toString());

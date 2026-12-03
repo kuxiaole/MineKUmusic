@@ -245,6 +245,9 @@ vote.hover=<primary>为当前歌曲投一票，每人限一票</primary>
 # 投票通过；占位符与 vote.prompt 相同，仅改变展示文字不会改变 15% 规则。
 vote.passed=<success>切歌投票已通过（{votes}/{required}，收听人数 {listeners}，阈值 15%），已跳过《{song}》</success>
 
+# 投票提示与通过通知附带的参与者；{initiator} 为首票发起者，{voters} 为按投票顺序列出的当前有效投票者。
+vote.participants=<muted>（发起者：<primary>{initiator}</primary>；已投票：<primary>{voters}</primary>）</muted>
+
 # 当前无歌曲。
 queue.empty=<muted>当前没有正在播放的歌曲。</muted>
 
@@ -286,6 +289,9 @@ command.backend=<error>交易核对请在原扣款 Paper / Folia 后端控制台
 
 # 管理员切歌通知；{song} 为被跳过歌曲。
 admin.skipped=<primary>管理员已跳过《{song}》</primary>
+
+# 管理员切歌通知附带的操作人；{player} 为执行切歌的管理员或控制台名称。
+admin.actor=<muted>（操作人：<primary>{player}</primary>）</muted>
 
 # 管理员操作成功。
 admin.updated=<success>音乐频道已更新。</success>

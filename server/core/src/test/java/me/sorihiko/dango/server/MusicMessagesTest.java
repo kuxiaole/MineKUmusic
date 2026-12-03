@@ -77,6 +77,16 @@ class MusicMessagesTest {
         assertEquals("第二个服", second.text("help.title"));
         assertEquals("指令帮助", MusicMessages.defaults().text("help.title"));
     }
+    @Test void existingVoteTemplatesGainParticipantDetailsWithoutLosingCustomization() throws Exception {
+        MusicMessages m = load("vote.prompt=<primary>自定义投票 {votes}/{required}</primary>\nadmin.skipped=自定义切歌 {song}\n");
+        assertEquals("自定义投票 1/2", m.text("vote.prompt", "votes", 1, "required", 2));
+        assertEquals("自定义切歌 测试曲目", m.text("admin.skipped", "song", "测试曲目"));
+        assertEquals("（发起者：<red>Alice</red>；已投票：<red>Alice</red>、Bob）",
+                m.text("vote.participants", "initiator", "<red>Alice</red>", "voters", "<red>Alice</red>、Bob"));
+        assertEquals("（操作人：Console）", m.text("admin.actor", "player", "Console"));
+        String generated = Files.readString(directory.resolve("messages.properties"));
+        assertTrue(generated.contains("vote.participants=")); assertTrue(generated.contains("admin.actor="));
+    }
     @Test void ruleErrorsAreTranslatedButUnrecognizedProviderDetailsRemainVisible() throws Exception {
         MusicMessages m = load("result.the-queue-is-full=<error>合成频道已满，请稍后点歌</error>\n");
         assertEquals("合成频道已满，请稍后点歌", MusicChat.plain(m.translated("The queue is full", false)));

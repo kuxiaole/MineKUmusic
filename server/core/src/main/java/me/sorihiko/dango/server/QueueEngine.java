@@ -16,10 +16,12 @@ public final class QueueEngine {
     private int playerLimit, queueLimit;
     private long cooldownNanos;
     private final List<Entry> queue = new ArrayList<>();
-    private final Set<String> listeners = new HashSet<>(), votes = new HashSet<>();
+    private final Set<String> listeners = new HashSet<>();
+    private final Map<String, String> votes = new LinkedHashMap<>();
     private final Map<String, Long> lastRequest = new HashMap<>();
     private Entry current;
     private String instance = "";
+    private String voteInitiator = "";
     private boolean paused, ready;
     private long baseMs, anchorNanos, revision;
 
@@ -36,6 +38,7 @@ public final class QueueEngine {
     public boolean unsubscribe(String id) {
         if (listeners.remove(id)) revision++;
         votes.remove(id);
+        if (votes.isEmpty()) voteInitiator = "";
         return voteThresholdReached();
     }
     public void validateRequest(String id, long songId) {
@@ -70,19 +73,26 @@ public final class QueueEngine {
         queue.remove(found); revision++;
     }
     public boolean vote(String id) {
+        return vote(id, id);
+    }
+    public boolean vote(String id, String name) {
         if (!subscribed(id)) throw new RuleException("Join the channel before voting");
         if (current == null) throw new RuleException("Nothing is playing");
-        if (votes.add(id)) revision++;
+        if (!votes.containsKey(id)) {
+            if (votes.isEmpty()) voteInitiator = name;
+            votes.put(id, name); revision++;
+        }
         return voteThresholdReached();
     }
     public int votesRequired() { return Math.max(1, (int) ((listeners.size() * 15L + 99) / 100)); }
     private boolean voteThresholdReached() { return current != null && !listeners.isEmpty() && votes.size() >= votesRequired(); }
-    public void skip() { current = null; instance = ""; baseMs = 0; ready = false; votes.clear(); revision++; }
+    private void clearVotes() { votes.clear(); voteInitiator = ""; }
+    public void skip() { current = null; instance = ""; baseMs = 0; ready = false; clearVotes(); revision++; }
     public void clear() { queue.clear(); skip(); }
     public Entry selectNext() {
         if (current == null && !queue.isEmpty()) {
             current = queue.remove(0); instance = UUID.randomUUID().toString();
-            baseMs = 0; ready = false; votes.clear(); revision++;
+            baseMs = 0; ready = false; clearVotes(); revision++;
         }
         return current;
     }
@@ -101,6 +111,8 @@ public final class QueueEngine {
     public List<Entry> queue() { return Collections.unmodifiableList(queue); }
     public int listeners() { return listeners.size(); }
     public int votes() { return votes.size(); }
+    public String voteInitiator() { return voteInitiator; }
+    public List<String> voterNames() { return List.copyOf(votes.values()); }
     public void pruneCooldowns() { lastRequest.entrySet().removeIf(e -> clock.getAsLong() - e.getValue() >= cooldownNanos); }
 
     public JsonObject state() {
@@ -115,7 +127,7 @@ public final class QueueEngine {
     }
     public JsonObject save() { JsonObject out = state(); out.add("queue", MusicProtocol.GSON.toJsonTree(queue)); return out; }
     public void restore(JsonObject saved) {
-        queue.clear(); current = null; votes.clear(); listeners.clear(); lastRequest.clear();
+        queue.clear(); current = null; clearVotes(); listeners.clear(); lastRequest.clear();
         if (saved.has("queue")) for (JsonElement item : saved.getAsJsonArray("queue")) {
             Entry entry = MusicProtocol.GSON.fromJson(item, Entry.class);
             // Keep accepted songs when a reload lowered the configured queue limit.

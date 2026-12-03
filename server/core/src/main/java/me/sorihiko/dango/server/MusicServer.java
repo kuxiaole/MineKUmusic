@@ -230,7 +230,7 @@ public final class MusicServer implements AutoCloseable {
         if (!expectedInstance.isEmpty() && !engine.instance().equals(expectedInstance))
             throw new QueueEngine.RuleException("This skip vote has expired because the song changed");
         int previousVotes = engine.votes();
-        boolean skip = engine.vote(peer.id().toString());
+        boolean skip = engine.vote(peer.id().toString(), peer.name());
         if (engine.votes() == previousVotes) {
             result(peer, rid, true, "You have already voted for this song");
             return;
@@ -241,8 +241,13 @@ public final class MusicServer implements AutoCloseable {
     }
     private void votePrompt(UUID id) {
         if (engine.current() == null) return;
-        endpoint.votePrompt(id, messages.render("vote.prompt", "song", engine.current().track.name,
-                "votes", engine.votes(), "required", engine.votesRequired(), "listeners", engine.listeners()), "/minekumusic vote " + engine.instance());
+        endpoint.votePrompt(id, voteNotice("vote.prompt"), "/minekumusic vote " + engine.instance());
+    }
+    private Component voteNotice(String key) {
+        return messages.render(key, "song", engine.current().track.name, "votes", engine.votes(),
+                "required", engine.votesRequired(), "listeners", engine.listeners())
+                .append(Component.space()).append(messages.render("vote.participants",
+                        "initiator", engine.voteInitiator(), "voters", String.join("、", engine.voterNames())));
     }
     private void tell(UUID id, String key, Object... args) { endpoint.notice(id, messages.render(key, args)); }
     private void announceRequest(Entry entry) {
@@ -258,14 +263,12 @@ public final class MusicServer implements AutoCloseable {
         send(peer.id(), "joinChannel", "", body);
         tell(peer.id(), "join.connecting", "channel", config.channelName());
     }
-    private void tellListeners(String key, Object... args) {
-        Component content = messages.render(key, args);
+    private void tellListeners(Component content) {
         sessions.keySet().stream().filter(id -> engine.subscribed(id.toString())).forEach(id -> endpoint.notice(id, content));
     }
     private void skipByVote() {
         if (engine.current() == null) return;
-        tellListeners("vote.passed", "votes", engine.votes(), "required", engine.votesRequired(),
-                "listeners", engine.listeners(), "song", engine.current().track.name);
+        tellListeners(voteNotice("vote.passed"));
         engine.skip(); audio = null;
     }
     private void request(Peer peer, String rid, SongRef id) {
@@ -638,7 +641,8 @@ public final class MusicServer implements AutoCloseable {
                         if (args.length != (cmd.equals("remove") ? 2 : 1)) throw messages.failure("command.usage", "usage", MusicCommands.usage(messages, cmd));
                         switch (cmd) {
                             case "skip" -> {
-                                if (engine.current() != null) tellListeners("admin.skipped", "song", engine.current().track.name);
+                                if (engine.current() != null) tellListeners(messages.render("admin.skipped", "song", engine.current().track.name)
+                                        .append(Component.space()).append(messages.render("admin.actor", "player", peer.name())));
                                 engine.skip(); audio = null;
                             }
                             case "pause" -> engine.pause(true);
