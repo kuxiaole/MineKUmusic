@@ -14,7 +14,7 @@ import javax.sound.sampled.SourceDataLine
 import kotlin.math.max
 
 /**
- * 内置网易云播放器：下载 mp3 → JLayer 解码 → Java Sound 输出（安卓等不带声音库的 Java 改用游戏的 OpenAL，见 [AudioOutput]）。
+ * 内置播放器（网易云 / QQ / 酷狗）：下载音频 → [AudioDecoder] 解码（MP3 / FLAC / Vorbis）→ Java Sound 输出（安卓等不带声音库的 Java 改用游戏的 OpenAL，见 [AudioOutput]）。
  * 播放进度 = 起始偏移 + 声卡实际已经播放的时长，所以歌词同步是精确的，拖动进度条也没问题。
  */
 object MusicPlayer {
@@ -34,6 +34,8 @@ object MusicPlayer {
         private set
     @Volatile var index = -1
         private set
+    /** 右键"下一首播放"排上、还没放到的歌（歌曲 key，最近排的在前）：随机播放时也先放它们 */
+    private val upNext = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     @Volatile var shuffle = false
     /** 歌曲自然播完时重播当前曲目；手动切歌仍按队列 / Shuffle 工作。 */
@@ -93,7 +95,10 @@ object MusicPlayer {
         return best
     }
 
-    private fun clearBeats() = synchronized(beats) { beats.clear() }
+    private fun clearBeats() {
+        synchronized(beats) { beats.clear() }
+        Spectrum.clear()
+    }
 
     /** 最近检测到的鼓点：[0] 时间（歌曲内 ms），[1] 强度 0..1，从早到晚 */
     fun beatSnapshot(): Array<FloatArray> = synchronized(beats) {
@@ -168,8 +173,54 @@ object MusicPlayer {
         }
         radioRevision++
         queue = tracks
+        upNext.clear()
         this.radio = radio
         playIndex(startIndex)
+    }
+
+    /** 往队列里插歌 / 加歌的结果 */
+    enum class QueueAdd { ADDED, ALREADY, STARTED, REFUSED }
+
+    /** 能不能改本地的播放队列：放别的播放器的歌时没有队列；一起听的成员跟着房主的队列走 */
+    val canEditQueue: Boolean
+        get() = !external && !ServerMusic.joined && !followMode
+
+    /** 现在没在放歌（或者队列是空的）：直接从这首开始放，队列就是这一首 */
+    private fun startWith(track: NeteaseTrack): QueueAdd {
+        queue = listOf(track)
+        upNext.clear()
+        radio = null
+        playIndex(0)
+        return QueueAdd.STARTED
+    }
+
+    /**
+     * 下一首播放：插在当前这首后面，不打断正在放的。已经在队列里的先挪过来（不会出现两遍）；
+     * 就是正在放的这首时不动
+     */
+    @Synchronized fun insertNext(track: NeteaseTrack): QueueAdd {
+        if (!canEditQueue || !canPlay(track)) return QueueAdd.REFUSED
+        val q = queue
+        if (!active || index !in q.indices) return startWith(track)
+        if (q[index].key == track.key) return QueueAdd.ALREADY
+        // 去掉队列里别处的同一首（当前这首保留），算出当前这首挪动后的位置
+        val cur = (0 until index).count { q[it].key != track.key }
+        val rest = q.filterIndexed { i, t -> i == index || t.key != track.key }
+        queue = rest.subList(0, cur + 1) + track + rest.subList(cur + 1, rest.size)
+        index = cur
+        upNext.remove(track.key)
+        upNext.add(0, track.key)
+        return QueueAdd.ADDED
+    }
+
+    /** 加到播放列表：接在队列最后，不打断正在放的；已经在队列里就不再加 */
+    @Synchronized fun enqueue(track: NeteaseTrack): QueueAdd {
+        if (!canEditQueue || !canPlay(track)) return QueueAdd.REFUSED
+        val q = queue
+        if (!active || index !in q.indices) return startWith(track)
+        if (q.any { it.key == track.key }) return QueueAdd.ALREADY
+        queue = q + track
+        return QueueAdd.ADDED
     }
 
     private val failedTracks = HashSet<String>()
@@ -191,6 +242,7 @@ object MusicPlayer {
         if (!canPlay(track)) return
         if (party.canControl) return party.requestPlay(track)
         index = idx
+        upNext.remove(track.key)
         val gen = ++generation
         stopLine()
         audio = null
@@ -260,6 +312,7 @@ object MusicPlayer {
         if (!canPlay(track)) return
         radioRevision++
         queue = listOf(track)
+        upNext.clear()
         radio = null
         index = 0
         val gen = ++generation
@@ -383,6 +436,12 @@ object MusicPlayer {
             if (index + 1 < q.size) playIndex(index + 1)
             else { val from = index; extendRadio { if (index == from) playIndex(from + 1) } }
             return
+        }
+        // 随机播放时，"下一首播放"排上的歌先放（最近排的先放）
+        if (shuffle && q.size > 1) {
+            val cur = index
+            val forced = upNext.asSequence().map { k -> q.indexOfFirst { it.key == k } }.firstOrNull { it >= 0 && it != cur }
+            if (forced != null) return playIndex(forced)
         }
         playIndex(if (shuffle && q.size > 1) pickRandom(q.size) else index + 1)
     }
@@ -567,10 +626,6 @@ object MusicPlayer {
         return e.javaClass.simpleName + if (m.isNullOrBlank()) "" else ": $m"
     }
 
-    /**
-     * 打开声卡输出。默认设备打不开时（被别的程序独占、格式不支持等），
-     * 依次试系统里其它能输出这个格式的设备。
-     */
     /** 测试用：-Ddangomusic.openal=true 时电脑上也用游戏的 OpenAL 放歌 */
     private val forceOpenAl = java.lang.Boolean.getBoolean("dangomusic.openal")
     private var loggedOutput = ""
@@ -635,6 +690,10 @@ object MusicPlayer {
         DangoLogger.info("Dango Music: playing through {}", name)
     }
 
+    /**
+     * 打开声卡输出。默认设备打不开时（被别的程序独占、格式不支持等），
+     * 依次试系统里其它能输出这个格式的设备。
+     */
     private fun openLine(format: AudioFormat, bufferBytes: Int): SourceDataLine {
         var last: Throwable? = null
         try {
@@ -769,6 +828,8 @@ object MusicPlayer {
                     }
                     lastBeatMs = decodedMs
                 }
+                // 频谱（播放器界面的可视化）
+                Spectrum.push(decodedMs.toLong(), pcm, len, ch, frame.rate)
                 avgEnergy = if (avgEnergy == 0f) energy else avgEnergy + (energy - avgEnergy) * (frameMs / 1000f).coerceAtMost(1f)
                 decodedMs += frameMs
                 // 音量均衡、环境音效（水下变闷、洞穴回声……）在鼓点检测之后加，不影响节奏判断

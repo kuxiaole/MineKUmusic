@@ -243,7 +243,6 @@ object EnvironmentAudio {
      * 低音重的歌原声本来就接近满幅，直接截断会大片削波、听起来"炸"。
      * 低于 [LIMIT_KNEE] 原样不动，超出的部分平滑压进剩下的余量里，永远到不了满幅。
      */
-    /** 限幅前见过的最大绝对值（诊断 / 测试用，[takePeak] 读完清零） */
     @Volatile private var peakBeforeLimit = 0f
     internal fun takePeak(): Float = peakBeforeLimit.also { peakBeforeLimit = 0f }
 

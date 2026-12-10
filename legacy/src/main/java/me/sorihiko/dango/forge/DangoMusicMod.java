@@ -19,7 +19,6 @@ public class DangoMusicMod {
     public void init(FMLInitializationEvent event) {
         LegacyKeyBindings.register();
         LegacyDango.start();
-        PartyNetwork.register();
         ForgeBridge bridge = new ForgeBridge();
         MinecraftForge.EVENT_BUS.register(bridge);
         // 老版本 Forge 里 Tick 事件走 FML 自己的总线

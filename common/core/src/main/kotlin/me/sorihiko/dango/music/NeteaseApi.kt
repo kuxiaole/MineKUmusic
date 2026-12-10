@@ -19,13 +19,15 @@ class NeteasePlaylist(
     val coverUrl: String,
     /** 自己创建的（含"我喜欢的音乐"）还是收藏别人的 */
     val owned: Boolean,
+    /** 这是一张专辑（当成歌单打开）：歌单页不再显示"专辑"那一列 */
+    val album: Boolean = false,
 )
 
 /**
  * 网易云音乐接口（内置播放器用）。
  *
  * 登录：把网易云网页版登录后的 Cookie（至少包含 MUSIC_U=...）放进
- *   config/dangomusic/netease_cookie.txt
+ *   凭证目录（见 CredentialStore）里的 netease_cookie.txt
  * 只保存在本地，只在请求 music.163.com 时带上。
  */
 object NeteaseApi {
@@ -33,7 +35,7 @@ object NeteaseApi {
     private const val UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
-    private val cookieFile: File get() = DangoMusic.instance.clientDir.resolve("netease_cookie.txt").toFile()
+    private val cookieFile: File get() = DangoMusic.instance.credentialDir.resolve("netease_cookie.txt").toFile()
 
     @Volatile var nickname: String = ""
         private set
@@ -79,7 +81,7 @@ object NeteaseApi {
         likedAt = 0L
     }
 
-    /** 第一次运行时创建一个带说明的空 cookie 文件，方便用户找到位置 */
+    /** 第一次运行时创建一个空的 cookie 文件，方便用户找到位置 */
     fun ensureCookieFile() {
         val f = cookieFile
         if (f.exists()) return
@@ -356,7 +358,7 @@ object NeteaseApi {
     @Volatile private var liked: Set<Long>? = null
     @Volatile private var likedAt = 0L
 
-    /** 这首歌是不是红心（按缓存的列表，过期了在后台重新拉） */
+    /** 这首歌是不是红心（只查缓存的列表；列表由 [loadLiked] 拉） */
     fun isLiked(id: Long): Boolean = liked?.contains(id) ?: false
 
     /** 拉一次红心列表（10 分钟内不重复拉） */
@@ -371,9 +373,8 @@ object NeteaseApi {
 
     /** 加 / 取消红心；成功返回 true */
     fun setLiked(id: Long, like: Boolean): Boolean {
-        val o = account("https://music.163.com/weapi/radio/like?alg=itembased&trackId=$id&time=3",
+        account("https://music.163.com/weapi/radio/like?alg=itembased&trackId=$id&time=3",
             JsonObject().apply { addProperty("trackId", id.toString()); addProperty("like", like) }) ?: return false
-        if (o.get("code")?.asInt != 200) return false
         val now = HashSet(liked ?: emptySet())
         if (like) now.add(id) else now.remove(id)
         liked = now
@@ -488,10 +489,8 @@ object NeteaseApi {
 
     /**
      * 播放地址。登录后能拿到账号有权限的完整音频；拿不到时退回网易云外链（只对免费歌曲有效）。
-     * 优先新版 exhigh；只接受播放器支持的 MP3 / Vorbis。
+     * 按设置的音质从高往低要；只接受播放器支持的 MP3 / Vorbis / FLAC。
      */
-    fun songUrl(id: Long): SongUrl? = songUrl(NeteaseTrack(id, "", emptyList(), 0, ""))
-
     fun songUrl(track: NeteaseTrack): SongUrl? {
         if (track.cloud) {
             // 同一云盘条目可能同时给上传标识和曲库标识；不能按歌名猜测另一个版本。
@@ -587,7 +586,7 @@ object NeteaseApi {
                 if (!el.isJsonObject) continue
                 val al = el.asJsonObject
                 val albumId = al.str("id").toLongOrNull() ?: continue
-                out += NeteasePlaylist(albumPlaylistId(albumId), al.str("name"), al.int("size"), al.str("picUrl"), false)
+                out += NeteasePlaylist(albumPlaylistId(albumId), al.str("name"), al.int("size"), al.str("picUrl"), false, album = true)
             }
             if (arr.size() == 0 || o.get("more")?.takeIf { it.isJsonPrimitive }?.asBoolean != true) break
             offset += arr.size()
@@ -600,6 +599,29 @@ object NeteaseApi {
         val o = getJson("https://music.163.com/api/v1/album/$albumId") ?: return emptyList()
         val cover = (o.get("album") as? JsonObject)?.str("picUrl").orEmpty()
         return tracksOf(o.getAsJsonArray("songs")).onEach { if (it.coverUrl.isEmpty()) it.coverUrl = cover }
+    }
+
+    /** 收藏的专辑（要登录），当成歌单列出来；最多拿 1000 张 */
+    fun savedAlbums(): List<NeteasePlaylist> {
+        if (!loggedIn) return emptyList()
+        val out = LinkedHashMap<Long, NeteasePlaylist>()
+        var offset = 0
+        while (offset < 1000) {
+            val o = account("https://music.163.com/weapi/album/sublist", JsonObject().apply {
+                addProperty("limit", 100); addProperty("offset", offset); addProperty("total", true)
+            }) ?: throw SourceAccessException("Could not read your saved albums. Please retry.")
+            val arr = o.getAsJsonArray("data") ?: break
+            for (el in arr) {
+                if (!el.isJsonObject) continue
+                val al = el.asJsonObject
+                val albumId = al.str("id").toLongOrNull()?.takeIf { it > 0 } ?: continue
+                val id = albumPlaylistId(albumId)
+                out[id] = NeteasePlaylist(id, al.str("name"), al.int("size"), al.str("picUrl"), false, album = true)
+            }
+            offset += arr.size()
+            if (arr.size() == 0 || o.get("hasMore")?.takeIf { it.isJsonPrimitive }?.asBoolean != true) break
+        }
+        return out.values.toList()
     }
 
     /** 按名字找歌手 ID（歌曲里没带歌手 ID 时用）：名字完全一样的优先，没有就取第一个；找不到返回 0 */

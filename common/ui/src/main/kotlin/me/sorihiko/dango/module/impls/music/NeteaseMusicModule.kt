@@ -7,7 +7,6 @@ import me.sorihiko.dango.events.HudRenderEvent
 import me.sorihiko.dango.events.WorldRenderEndEvent
 import me.sorihiko.dango.DangoClient
 import me.sorihiko.dango.i18n.I18n
-import me.sorihiko.dango.lyrics.Lyrics
 import me.sorihiko.dango.module.Category
 import me.sorihiko.dango.module.Module
 import me.sorihiko.dango.module.ModuleMeta
@@ -30,9 +29,8 @@ import me.sorihiko.dango.platform.PlayerKeyBinding
 import me.sorihiko.dango.update.UpdateChecker
 
 /**
- * 内置网易云播放器。按 Open key（默认 M）打开播放器界面，播放自己的网易云歌单。
- * 登录：把网易云网页版的 MUSIC_U Cookie 填进 config/dangomusic/netease_cookie.txt
- * 开着 Lyrics 模块时，会优先用这里的播放进度、歌曲 ID 和封面。
+ * 内置音乐播放器（网易云 / QQ / 酷狗）。按 Open key（默认 M）打开播放器界面，播放自己的歌单。
+ * 网易云登录：把网易云网页版的 MUSIC_U Cookie 填进凭证目录（见 CredentialStore）里的 netease_cookie.txt
  */
 @ModuleMeta(Category.MUSIC, "NeteaseMusic")
 class NeteaseMusicModule : Module() {
@@ -63,10 +61,23 @@ class NeteaseMusicModule : Module() {
     @ModuleValue("Window height", "")
     private val windowH = FloatValue(0f, 1f, 0f, 4)
 
+    // 1.8.0 起默认窗口不再铺满屏幕。以前只是挪过一下窗口的人，存下来的就是旧的铺满大小，
+    // 升级后第一次打开时把这种（宽高都占屏幕 90% 以上的）换成新的默认，只做一次，之后玩家拖成多大就是多大
+    @ModuleValue("Window layout", "")
+    private val windowLayout = IntValue(0, 1, 0)
+
     /** 玩家拖过的窗口位置大小 [x, y, 宽, 高]（占屏幕比例）；没拖过是 null */
-    fun windowFrame(): FloatArray? =
-        if (windowW.value <= 0f || windowH.value <= 0f) null
+    fun windowFrame(): FloatArray? {
+        if (windowLayout.value < 1) {
+            if (windowW.value >= 0.9f && windowH.value >= 0.9f) {
+                windowW.setValue(0f)
+                windowH.setValue(0f)
+            }
+            windowLayout.setValue(1)
+        }
+        return if (windowW.value <= 0f || windowH.value <= 0f) null
         else floatArrayOf(windowX.value, windowY.value, windowW.value, windowH.value)
+    }
 
     /** 记下窗口位置大小；null = 恢复默认 */
     fun setWindowFrame(frame: FloatArray?) {

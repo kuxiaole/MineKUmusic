@@ -15,7 +15,8 @@ import me.sorihiko.dango.music.SourceArtist
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
-internal enum class Page { HOME, CHARTS, PLAYLIST, SEARCH, QUEUE, PARTY, SETTINGS, ARTIST }
+/** HOME = 主页（问候、正在播放、快捷入口…），RECOMMEND = 推荐歌单墙 */
+internal enum class Page { HOME, RECOMMEND, CHARTS, PLAYLIST, SEARCH, QUEUE, PARTY, SETTINGS, ARTIST }
 
 /** 点进歌手页、从歌手页点进专辑之前的界面，返回时一层层退回去 */
 internal class PageSnapshot(
@@ -24,16 +25,25 @@ internal class PageSnapshot(
     val backPage: Page?,
     val artist: ArtistRef?,
     val lastQuery: String,
+    val libraryMode: Boolean,
 )
 
 /** 关掉播放器再打开时还保留的界面状态 */
 internal object ScreenState {
     var page = Page.HOME
-    /** 设置页：0 = Lyrics，1 = Music & HUD；以及从哪一页点进来的 */
+    /** 设置页：左边分类栏选中的是第几类（SettingsPage.sections 的下标：通用、播放、3D 歌词……）；以及从哪一页点进来的 */
     var settingsTab = 0
     var settingsBack = Page.HOME
     var backPage: Page? = null
     var opened: NeteasePlaylist? = null
+    /** 歌单页是从"歌单"标签进来的：左边显示自己的歌单列表（从主页 / 排行榜 / 歌手页点进去的歌单不显示） */
+    var libraryMode = false
+    /** "歌单"标签上次看的歌单：再点标签时回到它 */
+    var lastLibrary: NeteasePlaylist? = null
+    /** "歌单"标签左边列表看的是哪一组：0 = 自己创建的，1 = 收藏的歌单，2 = 收藏的专辑 */
+    var libraryTab = 0
+    /** "正在播放"页是不是展开着 */
+    var nowPlaying = false
     /** 歌单页显示方式：false = 列表，true = 封面墙 */
     var coverView = false
     var lastQuery = ""
@@ -70,6 +80,16 @@ internal object Library {
         private set
     @Volatile var chartsLoading = false
         private set
+    /** 收藏的专辑（第一次切到"专辑"那一组时才读） */
+    @Volatile var albums: List<NeteasePlaylist>? = null
+        private set
+    @Volatile var albumsLoading = false
+        private set
+    /** 上次读失败了：不再每帧自动重读，等用户再点一次"专辑" */
+    @Volatile var albumsFailed = false
+        private set
+    /** 读专辑失败时显示的提示：重读成功了把它撤掉（如果还没被别的提示换掉） */
+    private var albumsError = ""
     @Volatile var searchResults: List<NeteaseTrack>? = null
         private set
     @Volatile var searching = false
@@ -132,7 +152,30 @@ internal object Library {
         worker.execute {
             var error = ""
             val result = try { request.api.charts() } catch (e: Exception) { error = publicError(e); emptyList() }
-            publish(request) { charts = if (error.isEmpty()) result else null; chartsLoading = false; if (error.isNotEmpty()) status = error }
+            publish(request) {
+                charts = if (error.isEmpty()) result else null
+                chartsLoading = false
+                if (error.isNotEmpty()) status = error
+            }
+        }
+    }
+    /** [retry] = 上次失败了也再读一次（用户点了"专辑"） */
+    @Synchronized fun loadAlbums(retry: Boolean = false) {
+        if (albums != null || albumsLoading || (albumsFailed && !retry)) return
+        val request = request()
+        if (!request.api.hasSavedAlbums) return
+        albumsLoading = true
+        worker.execute {
+            var error = ""
+            val result = try { request.api.savedAlbums() } catch (e: Exception) { error = publicError(e); emptyList() }
+            publish(request) {
+                albums = if (error.isEmpty()) result else null
+                albumsFailed = error.isNotEmpty()
+                albumsLoading = false
+                if (error.isNotEmpty()) status = error
+                else if (albumsError.isNotEmpty() && status == albumsError) status = ""
+                albumsError = error
+            }
         }
     }
     /** [refresh] = 已经有缓存也在后台重拉一次（先照旧显示缓存，拉到了再换） */
@@ -188,7 +231,7 @@ internal object Library {
                     if (request.api.source == MusicSource.NETEASE) error = NeteaseApi.lastSearchError
                 }
             } catch (e: Exception) {
-                // 记下真正的原因（以前直接吞掉，日志里什么都看不到）
+                // 把失败原因记到日志里
                 me.sorihiko.dango.DangoLogger.warn("{} search failed: {}", request.api.source.key, e.toString())
                 error = publicError(e)
                 emptyList()
@@ -205,6 +248,10 @@ internal object Library {
         worker.execute {
             val list = try { request.api.playlists() } catch (_: Exception) { emptyList() }
             publish(request) { if (list.isNotEmpty()) playlists = list }
+            if (albums != null && request.api.hasSavedAlbums) {
+                val saved = try { request.api.savedAlbums() } catch (_: Exception) { null }
+                publish(request) { if (saved != null) albums = saved }
+            }
             for (id in ids) {
                 val tracks = try { request.api.playlistTracks(id) } catch (_: Exception) { emptyList() }
                 publish(request) { if (tracks.isNotEmpty()) tracksCache[id] = tracks }
@@ -212,6 +259,9 @@ internal object Library {
         }
     }
     @Synchronized fun refreshAll() {
+        // 换了账号（登录 / 退出 / 换音源）："歌单"标签上次看的歌单作废；正开着的话等新的歌单读到再打开第一个
+        ScreenState.lastLibrary = null
+        if (ScreenState.page == Page.PLAYLIST && ScreenState.libraryMode) ScreenState.opened = null
         generation++
         searchSerial++
         source = MusicSources.selected
@@ -219,10 +269,12 @@ internal object Library {
         tracksCache.clear(); tracksLoading.clear(); tracksFailed.clear(); trackProgress.clear()
         recommend = null; recommendLoading = false
         charts = null; chartsLoading = false
+        albums = null; albumsLoading = false; albumsFailed = false
         searchResults = null; searching = false; searchError = ""; status = ""
         reloadPlaylists()
         loadRecommend()
         if (ScreenState.page == Page.CHARTS) loadCharts()
+        if (ScreenState.libraryTab == 2) loadAlbums()
     }
 
     fun showStatus(message: String) { status = message }
@@ -231,8 +283,7 @@ internal object Library {
         statusState = Status(message, System.nanoTime() + durationMs.coerceIn(0L, 60_000L) * 1_000_000L)
     }
 
-    // 网易云红心：列表在后台拉，点了在后台改
-    @Volatile private var likedCheckedAt = 0L
+    // 红心：按歌在后台查，点了在后台改
     @Volatile var liking = false
         private set
 

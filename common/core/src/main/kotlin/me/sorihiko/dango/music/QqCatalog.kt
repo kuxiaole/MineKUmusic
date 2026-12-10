@@ -4,7 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import java.util.concurrent.ConcurrentHashMap
 
-/** Read-only QQ Music library. UI IDs keep charts, playlists and private liked lists separate. */
+/** QQ Music library; the only write is adding a song to the user's own playlist. UI IDs keep charts, playlists and private liked lists separate. */
 internal class QqCatalog(private val call: (String, String, JsonObject, NativeAccount?) -> JsonObject,
     private val profileId: (NativeAccount) -> String) {
     /** [write] = 自建歌单的 dirId（1..199），往里加歌用；不能写的是 0 */
@@ -82,6 +82,33 @@ internal class QqCatalog(private val call: (String, String, JsonObject, NativeAc
         return NeteasePlaylist(id, cleanSourceText(data.text("title").ifEmpty { data.text("dirName").ifEmpty { data.text("name").ifEmpty { if (liked) "我喜欢" else "QQ Music" } } }),
             data.number("song_cnt").takeIf { it > 0 }?.toInt() ?: (if (data.has("songNum")) data.number("songNum") else data.number("songnum")).toInt(),
             data.text("picurl").ifEmpty { data.text("picUrl").ifEmpty { data.text("logo").ifEmpty { cover?.text("default_url").orEmpty().ifEmpty { cover?.text("medium_url").orEmpty().ifEmpty { data.text("bigpicUrl") } } } } }, owned)
+    }
+
+    /** 每日 30 首（每天换一张歌单）：记下今天这张，之后按 [id] 读歌 */
+    fun registerDaily(id: Long, disstid: Long, owner: String) {
+        refs[id] = Ref(disstid, false, 0, owner)
+    }
+
+    /** 收藏的专辑（要登录） */
+    fun savedAlbums(): List<NeteasePlaylist> {
+        val account = NativeAccounts.get(MusicSource.QQ) ?: return emptyList()
+        val encrypted = profileId(account)
+        val out = LinkedHashMap<Long, NeteasePlaylist>()
+        var offset = 0
+        repeat(20) {
+            val page = call("music.musicasset.AlbumFavRead", "CgiGetAlbumFavInfo",
+                params("euin" to encrypted, "offset" to offset, "size" to 100), account)
+            val items = page.array("v_list")
+            for (item in items) {
+                val al = item.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                val mid = al.text("mid").ifEmpty { al.text("albummid").ifEmpty { al.text("pmid") } }
+                val name = cleanSourceText(al.text("name").ifEmpty { al.text("albumname") })
+                QqArtists.album(mid, name, al.number("songnum").toInt())?.let { out[it.id] = it }
+            }
+            offset += items.size()
+            if (items.size() == 0 || page.number("hasmore") == 0L) return out.values.toList()
+        }
+        return out.values.toList()
     }
 
     /** 自己建的歌单（不含"我喜欢"，dirId 201） */

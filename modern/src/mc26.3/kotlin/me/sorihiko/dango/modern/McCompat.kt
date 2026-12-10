@@ -61,7 +61,7 @@ import java.nio.ByteBuffer
 /** 26.3 起渲染层改名叫 renderpearl，GlStateManager 搬到了 renderpearl.backend.opengl */
 internal typealias GlStateManager = com.mojang.renderpearl.backend.opengl.GlStateManager
 
-/** 同步原版 GlStateManager 记的混合 / 颜色写入状态（26.x 起按每个颜色输出分开记） */
+/** 同步原版 GlStateManager 记的混合 / 颜色写入状态（26.2 起按每个颜色输出分开记） */
 internal object GlCache {
     /** 原版最多记 8 个颜色输出 */
     private const val TARGETS = 8
@@ -126,11 +126,11 @@ internal object McCompat {
         ModernTexture({ (mc.textureManager.getTexture(id).getTexture() as GlTexture).glId() }, {})
     }
 
-    fun renderMenuBackdrop(parent: Screen?, advance: Boolean = true): Boolean {
+    fun renderMenuBackdrop(parent: Screen?): Boolean {
         if (mc.level != null) return false
         if (offscreenGl) {
             // 原版的全景在 Vulkan 那边：我们用同样的图自己画一份
-            VulkanBridge.drawMenuBackdrop(advance)
+            VulkanBridge.drawMenuBackdrop()
             return true
         }
         val state = GlState()
@@ -141,7 +141,7 @@ internal object McCompat {
             Gl.viewport(0, 0, mc.window.width, mc.window.height)
             Gl.scissor(false)
             Gl.colorMask(true, true, true, true)
-            val spin = MenuPanoramaRotation.advance(mc.gameRenderer.panorama(), (if (advance) mc.deltaTracker.realtimeDeltaTicks else 0f), mc.options.panoramaSpeed().get())
+            val spin = MenuPanoramaRotation.advance(mc.gameRenderer.panorama(), mc.deltaTracker.realtimeDeltaTicks, mc.options.panoramaSpeed().get())
             menuCube.render(10f, spin)
             MenuPanoramaOverlay.draw(menuOverlay, mc.window.width, mc.window.height)
         } finally {
@@ -182,8 +182,7 @@ internal object McCompat {
 
     // ------------------------------------------------------------ OpenGL / Vulkan
 
-    /** 原版显卡设备里真正干活的那个（OpenGL 的是 GlDevice，这个类不公开，只能反射拿） */
-    /** 26.3 起 GpuDevice 是接口，实现类（FrontendGpuDevice）里有个 backend 字段；按运行时的类去找 */
+    /** 原版显卡设备里真正干活的那个，只能反射拿：26.3 起 GpuDevice 是接口，实现类（FrontendGpuDevice）里有个 backend 字段，按运行时的类去找 */
     private var backendField: Field? = null
     private var backendSearched = false
 
@@ -241,13 +240,6 @@ internal object McCompat {
         return Component.literal(message.substring(0, at)).append(link).append(message.substring(at + copyText.length))
     }
 
-    /** 玩家进入世界后显示本地提示，不发送服务器聊天。 */
-    fun showChatMessage(message: String, copyText: String, copyHint: String): Boolean {
-        val player = mc.player ?: return false
-        player.sendSystemMessage(copyableChatMessage(message, copyText, copyHint))
-        return true
-    }
-
     /**
      * 不能用 OpenGL 时在聊天栏提示：进游戏时提示一次；[again] = true（按了打开播放器的键）时再提示，
      * 不然按 M 没反应，玩家不知道为什么（两秒内只提示一次，免得连按刷屏）
@@ -268,7 +260,7 @@ internal object McCompat {
 
     // ------------------------------------------------------------ 投影矩阵
 
-    /** 世界的投影矩阵：每帧世界画完时从显存里读出来（含视角摇晃，和原版画世界用的完全一样） */
+    /** 世界的投影矩阵：每帧世界画完时取一次，优先用 mixin 抄下来的那份，没抄到才从显存读（含视角摇晃，和原版画世界用的完全一样） */
     private val worldProjection = Matrix4f()
 
     /** 我们自己换上的正交投影（画屏幕上的东西用），可以嵌套 */
@@ -451,7 +443,8 @@ internal object McCompat {
      * （原版自己每次画都会重新绑，不用还原）
      */
     fun beforeDraw() {
-        for (unit in 0 until 4) GL33.glBindSampler(unit, 0)
+        // 我们最多用到 0..5 号单元（GlassText 合成时背景在 4、5 号）
+        for (unit in 0 until 6) GL33.glBindSampler(unit, 0)
     }
 
     // ------------------------------------------------------------ 像素字
@@ -514,10 +507,6 @@ internal object McCompat {
     private val savedPose = Matrix4f()
     private val savedColor = FloatArray(4)
 
-    /**
-     * 用原版字体画一段像素字（[pose] 是模型矩阵），画在当前绑定的帧缓冲上。
-     * 字形和位置都照原版算（Font.prepareText），只是最后用我们自己的着色器画出来。
-     */
     /** 这些版本每个字本来就经过自己的合批画，不用再攒 */
     val batchesText: Boolean get() = false
 
@@ -526,6 +515,10 @@ internal object McCompat {
         for (t in items) drawText(t.text, t.x, t.y, t.argb, t.pose)
     }
 
+    /**
+     * 用原版字体画一段像素字（[pose] 是模型矩阵），画在当前绑定的帧缓冲上。
+     * 字形和位置都照原版算（Font.prepareText），只是最后用我们自己的着色器画出来。
+     */
     fun drawText(text: String, x: Float, y: Float, argb: Int, pose: Matrix4f) {
         if (offscreenGl) {
             // 原版的字形贴图在 Vulkan 那边，读不到：用同样的点阵图自己画，每个字的宽度问原版
@@ -606,7 +599,7 @@ internal object McCompat {
         return sdl > 0 && InputConstants.isKeyDown(sdl)
     }
 
-    /** 26.x 起当前界面归 Gui 管 */
+    /** 26.2 起当前界面归 Gui 管 */
     fun currentScreen(): Screen? = mc.gui.screen()
 
     fun setScreen(screen: Screen?) {
@@ -847,9 +840,9 @@ internal object VulkanBridge {
     }
 
     /** 我们的播放器在主菜单打开时：先在 [scene] 上画全景，再整张拷到当前要画的地方当背景 */
-    fun drawMenuBackdrop(advance: Boolean) {
+    fun drawMenuBackdrop() {
         val target = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING)
-        drawPanoramaScene(advance)
+        drawPanoramaScene(true)
         if (scene.framebuffer == 0) return
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, scene.framebuffer)
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, target)

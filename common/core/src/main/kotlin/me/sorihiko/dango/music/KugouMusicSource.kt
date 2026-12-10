@@ -34,6 +34,9 @@ object KugouMusicSource : MusicSourceApi {
     override fun artist(id: String) = KugouArtists.artist(id)
     override fun artistAlbums(id: String) = KugouArtists.artistAlbums(id)
     override fun findArtist(name: String) = KugouArtists.findArtist(name)
+    override fun albumOf(track: NeteaseTrack) = KugouArtists.albumOf(track)
+    override val hasSavedAlbums get() = true
+    override fun savedAlbums() = catalog.savedAlbums()
 
     override fun search(query: String): List<NeteaseTrack> {
         val root = SourceHttp.json("https://msearchretry.kugou.com/api/v3/search/song?format=json&page=1&pagesize=40&showtype=1&keyword=${SourceHttp.enc(query)}", REFERER)
@@ -53,7 +56,6 @@ object KugouMusicSource : MusicSourceApi {
         // 排行榜、搜索与云歌单的大小写和嵌套层级不同；不能拿高音质 hash 冒充标准版。
         val hash = sequenceOf(value("hash", "Hash", "filehash", "FileHash", "fileHash", "audio_hash", "audioHash"), audio.text("hash_128"), audio.text("hash"))
             .map { it.trim().uppercase(java.util.Locale.ROOT) }.firstOrNull { it.matches(Regex("[A-F0-9]{32}")) } ?: return null
-        if (!hash.matches(Regex("[A-F0-9]{32}"))) return null
         val filename = song.text("filename").ifEmpty { song.text("FileName").ifEmpty { song.text("name") } }
         val title = value("songname", "SongName", "songName", "audio_name").ifEmpty { filename.substringAfter(" - ",filename) }
         // 歌手 ID 只有部分接口给（排行榜、歌单的 singerinfo / authors），搜索结果里没有：点进歌手页时按名字找
@@ -63,12 +65,14 @@ object KugouMusicSource : MusicSourceApi {
             .ifEmpty { song.array("authors").mapNotNull { if (it.isJsonObject) it.asJsonObject.text("author_name").takeIf { s -> s.isNotBlank() } else null } }
             .ifEmpty { song.text("singername").ifEmpty { if (" - " in filename) filename.substringBefore(" - ") else "" }.split("、").filter { it.isNotBlank() } }
         val ms = song.number("timelen").takeIf { it > 0 } ?: song.number("timeLen").takeIf { it > 0 }
+            ?: song.number("time_length").takeIf { it > 0 }?.let { it * 1000 }   // 每日推荐：秒
             ?: song.number("duration")*1000
-        val cover = song.text("imgurl").ifEmpty { song.text("album_sizable_cover").ifEmpty { song.obj("trans_param")?.text("union_cover").orEmpty() } }
+        val cover = song.text("imgurl").ifEmpty { song.text("album_sizable_cover").ifEmpty { song.text("sizable_cover").ifEmpty { song.obj("trans_param")?.text("union_cover").orEmpty() } } }
         return NeteaseTrack(MusicSources.stableId(source,hash),cleanSourceText(title),names.map(::cleanSourceText),ms,
             KugouCatalog.image(cover),source,hash,hash,value("album_id", "albumId", "AlbumID").ifEmpty { album.text("album_id").ifEmpty { album.text("albumId") } }).apply {
             albumAudioId = value("album_audio_id", "albumAudioId").ifEmpty { song.obj("base")?.text("album_audio_id").orEmpty() }
             if (ids.size == names.size) artistIds = ids.map { id -> id.takeIf { it.matches(Regex("[0-9]{1,20}")) && it != "0" }.orEmpty() }
+            albumName = cleanSourceText(value("album_name", "albumName", "AlbumName").ifEmpty { album.text("album_name").ifEmpty { album.text("albumName") } })
         }
     }
 

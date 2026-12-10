@@ -1,8 +1,8 @@
 package me.sorihiko.dango.ui.glass
 
+import me.sorihiko.dango.lyrics.PostFx
 import me.sorihiko.dango.modern.Gl
 import me.sorihiko.dango.modern.GlState
-import me.sorihiko.dango.modern.Imm
 import me.sorihiko.dango.modern.ModernGl
 import me.sorihiko.dango.shader.impls.QuadShader
 import me.sorihiko.dango.shader.impls.ui.GlassBlurShader
@@ -38,6 +38,8 @@ class GlassBackdrop {
 
     val softTexture: Int get() = softA.texture
     val frostTexture: Int get() = frostA.texture
+    /** 原分辨率、不模糊的那张（玻璃字的清透折射用） */
+    val sharpTexture: Int get() = captureTexture
 
     var ready = false
         private set
@@ -133,23 +135,7 @@ class GlassBackdrop {
         }
     }
 
-    private fun fullscreenQuad() {
-        Imm.begin()
-        Imm.tex(0f, 0f); Imm.vertex(-1f, -1f)
-        Imm.tex(1f, 0f); Imm.vertex(1f, -1f)
-        Imm.tex(1f, 1f); Imm.vertex(1f, 1f)
-        Imm.tex(0f, 1f); Imm.vertex(-1f, 1f)
-        Imm.end()
-    }
-
-    fun delete() {
-        if (captureTexture != -1) Gl.deleteTexture(captureTexture)
-        captureTexture = -1
-        listOf(half, softA, softB, frostA, frostB).forEach { it.delete() }
-        width = 0
-        height = 0
-        ready = false
-    }
+    private fun fullscreenQuad() = PostFx.quad()
 
     companion object {
         /**

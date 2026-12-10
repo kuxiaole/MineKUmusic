@@ -5,7 +5,6 @@ import me.sorihiko.dango.event.EventHandler
 import me.sorihiko.dango.events.HudRenderEvent
 import me.sorihiko.dango.font.MixedText
 import me.sorihiko.dango.gfx.GuiCanvas
-import me.sorihiko.dango.lyrics.Lyrics
 import me.sorihiko.dango.module.Category
 import me.sorihiko.dango.module.Module
 import me.sorihiko.dango.module.ModuleMeta
@@ -50,6 +49,7 @@ class SongCardModule : Module() {
     private var context: GuiCanvas? = null
 
     private var dragging = false
+    private var wasDown = false
     private var dragDX = 0f
     private var dragDY = 0f
     private var appear = 0f
@@ -59,6 +59,11 @@ class SongCardModule : Module() {
     val showing: Boolean get() = enabled && appear > 0.01f
 
     private val mt = MixedText()
+
+    override fun onDisable() {
+        dragging = false
+        HudDrag.release(this)
+    }
 
     @EventHandler
     fun render(e: HudRenderEvent) {
@@ -71,7 +76,13 @@ class SongCardModule : Module() {
         val visible = t != null && MusicPlayer.shownActive &&
             (MusicPlayer.shownState != MusicPlayer.State.PAUSED || showPaused.get())
         appear += ((if (visible) 1f else 0f) - appear) * (1f - kotlin.math.exp(-dt / 120f))
-        if (appear < 0.01f || t == null) return
+        if (appear < 0.01f || t == null) {
+            // 看不见了就放开（不然拖到一半暂停，灵动岛也拖不动了）
+            dragging = false
+            HudDrag.release(this)
+            wasDown = DangoClient.platform.chatOpen && DangoClient.platform.isMouseDown(0)
+            return
+        }
 
         val platform = DangoClient.platform
         val uiScale = min(platform.windowWidth / 1280f, platform.windowHeight / 800f).coerceAtLeast(0.5f)
@@ -85,11 +96,12 @@ class SongCardModule : Module() {
         var x = posX.value * (lw - w)
         var y = posY.value * (lh - h)
 
-        // 打开聊天栏时可以拖动
+        // 打开聊天栏时可以拖动：要在卡片上按下才算，按着别处（比如拖着灵动岛）经过时不会被带走
         val chatOpen = platform.chatOpen
         val down = chatOpen && platform.isMouseDown(0)
         if (down) {
-            if (!dragging && mx in x..(x + w) && my in y..(y + h)) {
+            if (!dragging && !wasDown && mx in x..(x + w) && my in y..(y + h) &&
+                !HudDrag.onIsland(platform.mouseX.toFloat(), platform.mouseY.toFloat()) && HudDrag.claim(this)) {
                 dragging = true
                 dragDX = mx - x
                 dragDY = my - y
@@ -102,10 +114,12 @@ class SongCardModule : Module() {
             }
         } else {
             dragging = false
+            HudDrag.release(this)
         }
+        wasDown = down
 
         val ctx = context ?: DangoClient.gfx.newCanvas().also { context = it }
-        ctx.begin(true, mx.toInt(), my.toInt())
+        ctx.begin(true)
         try {
             ctx.pushScale(uiScale, uiScale, 1f)
             ctx.pushOpacity(appear)
@@ -195,7 +209,7 @@ class SongCardModule : Module() {
         }
     }
 
-    // ---------------------------------------------------------------- 文字（拉丁用菜单字体，中文用 MC 字体）
+    // ---------------------------------------------------------------- 文字（拉丁用菜单字体，中文用平滑字体）
 
     private fun fmt(ms: Long): String {
         val s = max(0L, ms / 1000)

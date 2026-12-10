@@ -10,8 +10,11 @@ import java.nio.file.Path
  */
 interface Platform {
 
-    /** 配置、登录凭证、缓存目录（.minecraft/config/dangomusic） */
+    /** 配置、缓存目录（.minecraft/config/dangomusic） */
     val configDir: Path
+
+    /** 登录凭证目录（用户目录里，见 [CredentialStore]）；null 表示和配置放在一起 */
+    val credentialDir: Path? get() = me.sorihiko.dango.CredentialStore.userDir()
 
     /** 当前登录的玩家名 */
     val playerName: String
@@ -78,9 +81,6 @@ interface Platform {
     fun soundAbsorption(x: Int, y: Int, z: Int): Float = -1f
 
     // ---------------------------------------------------------------- 界面
-
-    /** 仅在本地聊天栏显示提示；世界未就绪时返回 false，不能向服务器发送聊天消息。 */
-    fun showChatMessage(message: String, copyText: String = "", copyHint: String = ""): Boolean = false
 
     /** 打开内置播放器 */
     fun openMusicScreen()

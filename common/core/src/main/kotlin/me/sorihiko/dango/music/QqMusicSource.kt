@@ -4,24 +4,54 @@ import com.google.gson.JsonObject
 import me.sorihiko.dango.lyrics.Lyrics
 import me.sorihiko.dango.lyrics.LyricsProvider
 
-/** Native QQ Music client. MP3 only: the shared player uses JLayer. */
+/** Native QQ Music client. Playback requests MP3 or FLAC files, following the quality setting. */
 object QqMusicSource : MusicSourceApi {
     override val source = MusicSource.QQ
     private const val REFERER = "https://y.qq.com/"
     private val catalog = QqCatalog(::cgi, ::profileId)
     override val libraryWarning get() = catalog.warning
     override fun playlists() = catalog.playlists()
-    override fun recommend() = catalog.recommend()
+    override fun recommend(): List<NeteasePlaylist> {
+        // 登录了就在最前面放"每日推荐"（拿不到不影响下面的推荐歌单）
+        val daily = try { daily() } catch (e: Exception) {
+            me.sorihiko.dango.DangoLogger.warn("QQ Music daily recommend failed: {}", e.toString())
+            null
+        }
+        return listOfNotNull(daily) + catalog.recommend()
+    }
     override fun charts() = catalog.charts()
-    override fun playlistTracks(id: Long) = if (id == CloudDrives.QQ_ID) {
-        val account = NativeAccounts.get(source) ?: throw SourceAccessException("Log in to QQ Music to read your cloud drive.")
-        QqCloud().tracks(account)
-    } else QqArtists.albumTracksFor(id) ?: catalog.tracks(id)
+    override fun playlistTracks(id: Long) = when (id) {
+        CloudDrives.QQ_ID -> {
+            val account = NativeAccounts.get(source) ?: throw SourceAccessException("Log in to QQ Music to read your cloud drive.")
+            QqCloud().tracks(account)
+        }
+        // 每日 30 首每天是一张新歌单：每次都重新找一遍今天的
+        DAILY_ID -> {
+            daily() ?: throw SourceAccessException("QQ Music daily picks are unavailable. Please retry.")
+            catalog.tracks(id)
+        }
+        else -> QqArtists.albumTracksFor(id) ?: catalog.tracks(id)
+    }
+
+    /** 首页"每日推荐"卡片的歌单 ID（负数常量，和网易云、云盘那几个特殊 ID 不撞） */
+    const val DAILY_ID = -163_006L
+
+    /** 今天的"每日 30 首"：找到那张歌单、记下来，返回卡片；没登录 / 找不到返回 null */
+    private fun daily(): NeteasePlaylist? {
+        val account = NativeAccounts.get(source) ?: return null
+        val card = QqDaily.find(account) ?: return null
+        catalog.registerDaily(DAILY_ID, card.disstid, account.userId)
+        return NeteasePlaylist(DAILY_ID, "每日推荐", 30, card.cover, false)
+    }
+
+    override val hasSavedAlbums get() = true
+    override fun savedAlbums() = catalog.savedAlbums()
 
     override val hasArtists get() = true
     override fun artist(id: String) = if (id.matches(Regex("[A-Za-z0-9]{1,64}"))) QqArtists.artist(id) else null
     override fun artistAlbums(id: String) = if (id.matches(Regex("[A-Za-z0-9]{1,64}"))) QqArtists.artistAlbums(id) else emptyList()
     override fun findArtist(name: String) = QqArtists.findArtist(name)
+    override fun albumOf(track: NeteaseTrack) = QqArtists.albumOf(track)
 
     // 红心先不做：往"我喜欢"（dirId 201）写，QQ 只认真 App 的设备身份，我们的登录会被拒（80105）
     override val canAddToPlaylist get() = NativeAccounts.get(source) != null

@@ -12,6 +12,7 @@
 | 1.21.1 NeoForge | `RenderLevelStageEvent.Stage.AFTER_LEVEL` | NeoForge 补丁在 LevelRenderer 返回后派发，保留现有入口 |
 | 1.21.11 Fabric | GameRenderer 中 LevelRenderer 调用返回后 | 已采用较晚入口，保留 |
 | 1.21.11 NeoForge | `RenderLevelStageEvent.AfterLevel` | GameRenderer 中 LevelRenderer 返回后派发，保留 |
+| 1.21.10 Fabric / NeoForge | 与 1.21.11 相同 | 检查日期之后加入的目标，只对照了入口代码，未核对 NeoForge 补丁 |
 | 26.2 / 26.3 Fabric | GameRenderer 中 LevelRenderer.render 调用返回后 | 已采用较晚入口，保留 |
 | 26.2 / 26.3 NeoForge | `RenderLevelStageEvent.AfterLevel` | 检查对应 NeoForge GameRenderer 补丁，均在 LevelRenderer 返回后派发，保留 |
 | 1.8.9 Forge | `RenderWorldLastEvent`，在 EntityRenderer.renderWorldPass 内、画手之前 | 使用旧版渲染管线，保留现有入口 |
@@ -24,7 +25,7 @@ Forge / NeoForge 的检查依据为构建缓存中对应版本 userdev JAR 的 G
 
 ## 构建与检查
 
-- `modern/gradlew build --offline`：全部六个 1.20.1～1.21.11 目标构建通过。
+- `modern/gradlew build --offline`：检查时 modern 的全部六个目标（1.20.1、1.21.1、1.21.11，各两个加载器）构建通过；1.21.10 不在其中。
 - 检查 1.20.1 / 1.21.1 Fabric 成品 JAR 的 Mixin 元数据及重映射后的调用描述符。
 
 实机回归时，使用同一首有歌词的歌曲，分别验证无光影与开启光影、像素字体与平滑字体、Glow 开与关，以及切换维度和重新加载光影后的显示情况。

@@ -8,10 +8,6 @@ import me.sorihiko.dango.utils.Color
  * 所有尺寸都是"逻辑像素"，整个菜单会按屏幕大小统一缩放。
  */
 object Theme {
-    // ---- 布局 ----
-    const val MENU_WIDTH = 880f
-    const val MENU_HEIGHT = 560f
-
     // ---- 字体 ----
     const val FONT_REGULAR = "Inter-Regular-cut.ttf"
     const val FONT_MEDIUM = "Inter-Medium-cut.ttf"
@@ -33,7 +29,6 @@ object Theme {
 
     val CARD = Color(1f, 1f, 1f, 0.055f)
     val CARD_HOVER = Color(1f, 1f, 1f, 0.085f)
-    val HAIRLINE = Color(1f, 1f, 1f, 0.08f)
     val SEPARATOR = Color(1f, 1f, 1f, 0.07f)
 
     val ICON_DISABLED = Color(0.38f, 0.38f, 0.42f, 1f)
@@ -77,7 +72,36 @@ object Theme {
         highlight = 1.1f,
     )
 
+    // ---- 播放器的实心面板（不透明，看不到后面的游戏画面）：越靠前的层越亮 ----
+    /** 播放器窗口四个角的圆角 */
+    const val WINDOW_RADIUS = 14f
+    val PANEL_WINDOW = Color(0.085f, 0.085f, 0.10f, 1f)
+    /** 浮在窗口上面的：底部胶囊、小弹窗、菜单、登录框 */
+    val PANEL_RAISED = Color(0.135f, 0.135f, 0.155f, 1f)
+    val PANEL_BORDER = Color(1f, 1f, 1f, 0.08f)
+    /** 选中的标签、列表里选中的一行：一层淡淡的白 */
+    val PANEL_SELECTION = Color(1f, 1f, 1f, 0.10f)
+    val PANEL_SELECTION_BORDER = Color(1f, 1f, 1f, 0.12f)
+    /** 小弹窗、菜单下面的阴影 */
+    val PANEL_SHADOW = ShadowStyle(Color(0f, 0f, 0f, 0.35f), 20f, Vec2(0f, -4f))
+    /** 播放器窗口、登录框这种大块的阴影 */
+    val DIALOG_SHADOW = ShadowStyle(Color(0f, 0f, 0f, 0.40f), 36f, Vec2(0f, -10f))
+
     // ---- 绘制辅助 ----
+
+    /** 实心面板：底色 + 一圈细边（[border] 透明就不画）+ 阴影 */
+    fun drawPanel(
+        context: RenderContext, bounds: LayoutBounds, radius: Float, fill: Color = PANEL_RAISED,
+        shadow: ShadowStyle = PANEL_SHADOW, border: Color = PANEL_BORDER,
+    ) {
+        if (shadow.size > 0f) context.drawShape(bounds, ShapeStyle(Color.TRANSPARENT, radius, shadow = shadow))
+        if (border.a > 0f) context.drawShape(bounds, ShapeStyle(fill, radius, 1f, border))
+        else context.drawShape(bounds, ShapeStyle(fill, radius))
+    }
+
+    /** 选中的标签 / 行：淡白底 + 细边 */
+    fun drawSelection(context: RenderContext, bounds: LayoutBounds, radius: Float) =
+        context.drawShape(bounds, ShapeStyle(PANEL_SELECTION, radius, 1f, PANEL_SELECTION_BORDER))
 
     fun textWidth(text: String, size: Float, fontPath: String): Float =
         DangoClient.gfx.uiTextWidth(text, size, fontPath)
@@ -98,26 +122,5 @@ object Theme {
             centerY + size * CAP_HEIGHT / 2f,
             FontStyle(fontPath, color, size)
         )
-    }
-
-    /** 细 chevron（">"），angle 为顺时针旋转角度 */
-    fun drawChevron(context: RenderContext, cx: Float, cy: Float, size: Float, angle: Float, color: Color) {
-        val thickness = size * 0.22f
-        val length = size * 0.62f
-        context.pushTranslate(cx, cy, 0f)
-        context.pushRotate(angle, 0f, 0f, 1f)
-        // 尖端在原点、两臂向左展开；右移让图形视觉居中
-        context.pushTranslate(length * 0.35f, 0f, 0f)
-        for (dir in intArrayOf(-1, 1)) {
-            context.pushRotate(45f * dir, 0f, 0f, 1f)
-            context.drawShape(
-                LayoutBounds(-length + thickness / 2f, -thickness / 2f, length, thickness),
-                ShapeStyle(color, thickness / 2f)
-            )
-            context.popTransform()
-        }
-        context.popTransform()
-        context.popTransform()
-        context.popTransform()
     }
 }

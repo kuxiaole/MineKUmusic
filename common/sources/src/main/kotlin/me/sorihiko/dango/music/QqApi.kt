@@ -5,10 +5,12 @@ import java.net.CookieManager
 
 /** One explicit account context per caller; never consults client storage. */
 class QqApi(private val account: NativeAccount?) {
-    fun cgi(module: String, method: String, params: JsonObject): JsonObject {
+    @JvmOverloads
+    fun cgi(module: String, method: String, params: JsonObject, ct: Int = 19, cv: Int = 2201, platform: String = ""): JsonObject {
         val payload = JsonObject().apply {
             add("comm", JsonObject().apply {
-                addProperty("ct", 19); addProperty("cv", 2201)
+                addProperty("ct", ct); addProperty("cv", cv)
+                if (platform.isNotEmpty()) addProperty("platform", platform)
                 if (account != null) {
                     val key = CookieValues.cookie(account.cookies, "qqmusic_key")
                     addProperty("uin", account.userId); addProperty("authst", key)
@@ -74,6 +76,9 @@ class QqApi(private val account: NativeAccount?) {
                 } }, album).apply {
                     artistIds = song.array("singer").filter { it.isJsonObject }.map { it.asJsonObject.text("mid") }
                     sourceSongId = song.number("songid").takeIf { it > 0 } ?: song.number("id").takeIf { it > 0 } ?: 0L
+                    if (album.isNotEmpty()) albumName = cleanSourceText(song.text("albumname").ifEmpty {
+                        song.obj("album")?.let { it.text("name").ifEmpty { it.text("title") } }.orEmpty()
+                    })
                 }
         }
     }

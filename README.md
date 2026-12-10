@@ -2,7 +2,7 @@
 
 本版本由 **小乐** 开发，基于 **Sorihiko / DangoMusic** 修改，提供个人音乐和自愿加入的全服音乐频道；服务端队列与 Velocity 群组服实现参考 **Coloryr / AllMusic**。项目、插件和发行文件名称为 **MineKUmusic**，客户端内显示为 **MineKU Music**。
 
-本分支交付 Minecraft **26.1.2 / 26.2 / 26.3 Fabric / NeoForge 客户端**、**Paper / Folia 26.1.2 / 26.2 / 26.3 通用服务器插件**和 **Velocity 插件**，使用 Java 25。上游其他版本的源码仍保留在项目中，不属于本分支的交付范围。
+全服频道支持 Minecraft **26.1.2 / 26.2 / 26.3 Fabric / NeoForge 客户端**、**Paper / Folia 通用服务器插件**和 **Velocity 插件**，使用 Java 25。Releases 也提供 1.20.1（Fabric / Forge）以及 1.21.1、1.21.10、1.21.11（Fabric / NeoForge）的个人播放客户端。
 
 源码仓库：[kuxiaole / MineKUmusic](https://github.com/kuxiaole/MineKUmusic)。问题反馈：[Issues](https://github.com/kuxiaole/MineKUmusic/issues)。下载和更新记录：[Releases](https://github.com/kuxiaole/MineKUmusic/releases)。
 
@@ -11,7 +11,7 @@
 ## 功能
 
 - 个人音乐支持网易云、QQ 音乐和酷狗，提供扫码登录、歌单、推荐和逐字歌词。
-- 网易云支持每日推荐、私人 FM 和红心；酷狗支持概念版扫码登录，个人 QQ 音乐支持登录自动续期。
+- 网易云、QQ 音乐和酷狗支持每日推荐，可从歌曲列表打开专辑。网易云支持私人 FM 和红心；酷狗支持概念版扫码登录，个人 QQ 音乐支持登录自动续期。
 - 歌词支持中文翻译、自由配色、封面取色、渐变与彩虹、自定义字体，可开启夜间发光、生物节拍动画。
 - 支持音量均衡和环境音效，歌曲随水下、房间材质及天气变化。
 - 个人音乐可选择标准、极高、无损音质，在设置中选择默认档位，播放栏可为当前歌曲临时切换；权限或文件不足时自动降档。
@@ -33,14 +33,14 @@ DangoMusic 原有界面代码还注明排版参考 MuoniumPlayer，此项上游�
 
 | 组件 | 文件 | 安装位置 |
 | --- | --- | --- |
-| 26.3 Fabric 客户端 | `MineKUmusic-1.7.11+26.3-fabric.jar` | 26.3 客户端 `mods`，同时安装对应 Fabric API |
-| 26.3 NeoForge 客户端 | `MineKUmusic-1.7.11+26.3-neoforge.jar` | 26.3 客户端 `mods` |
-| 26.2 Fabric 客户端 | `MineKUmusic-1.7.11+26.2-fabric.jar` | 26.2 客户端 `mods`，同时安装对应 Fabric API |
-| 26.2 NeoForge 客户端 | `MineKUmusic-1.7.11+26.2-neoforge.jar` | 26.2 客户端 `mods` |
-| 26.1.2 Fabric 客户端 | `MineKUmusic-1.7.11+26.1.2-fabric.jar` | 26.1.2 客户端 `mods`，同时安装对应 Fabric API |
-| 26.1.2 NeoForge 客户端 | `MineKUmusic-1.7.11+26.1.2-neoforge.jar` | 26.1.2 客户端 `mods` |
-| 独立 Paper / Folia 插件 / 群组服经济桥接 | `MineKUmusic-server-1.7.11.jar` | Paper / Folia 26.1.2 / 26.2 / 26.3 的 `plugins`，群组服收费时使用经济桥接模式 |
-| Velocity 群组服插件 | `MineKUmusic-server-1.7.11-velocity.jar` | Velocity `plugins`，统一管理全服队列 |
+| 26.3 Fabric 客户端 | `MineKUmusic-1.8.0+26.3-fabric.jar` | 26.3 客户端 `mods`，同时安装对应 Fabric API |
+| 26.3 NeoForge 客户端 | `MineKUmusic-1.8.0+26.3-neoforge.jar` | 26.3 客户端 `mods` |
+| 26.2 Fabric 客户端 | `MineKUmusic-1.8.0+26.2-fabric.jar` | 26.2 客户端 `mods`，同时安装对应 Fabric API |
+| 26.2 NeoForge 客户端 | `MineKUmusic-1.8.0+26.2-neoforge.jar` | 26.2 客户端 `mods` |
+| 26.1.2 Fabric 客户端 | `MineKUmusic-1.8.0+26.1.2-fabric.jar` | 26.1.2 客户端 `mods`，同时安装对应 Fabric API |
+| 26.1.2 NeoForge 客户端 | `MineKUmusic-1.8.0+26.1.2-neoforge.jar` | 26.1.2 客户端 `mods` |
+| 独立 Paper / Folia 插件 / 群组服经济桥接 | `MineKUmusic-server-1.8.0.jar` | Paper / Folia 26.1.2 / 26.2 / 26.3 的 `plugins`，群组服收费时使用经济桥接模式 |
+| Velocity 群组服插件 | `MineKUmusic-server-1.8.0-velocity.jar` | Velocity `plugins`，统一管理全服队列 |
 
 26.1.2 客户端 JAR 同时适用于 26.1 / 26.1.1，选择对应游戏版本的加载器及 Fabric API。
 
@@ -48,13 +48,13 @@ DangoMusic 原有界面代码还注明排版参考 MuoniumPlayer，此项上游�
 
 ## 使用
 
-- 按 `M` 打开播放器，侧栏显示 `MineKU Music`；个人音乐保留原有使用方式。
-- 个人音乐支持歌手页、网易云 / QQ 音乐 / 酷狗云盘，以及 MP3、FLAC、Ogg Vorbis 播放；点击歌手名进入歌手页，云盘从侧栏打开。
+- 按 `M` 打开播放器，从顶栏选择歌单、推荐或全服音乐。点击底部播放栏的封面或歌名打开正在播放页，右键歌曲可加入个人队列或安排下一首。
+- 个人音乐支持歌手页、三平台云盘，以及 MP3、FLAC、Ogg Vorbis 播放。点击歌手名进入歌手页，云盘从歌单页打开。个人登录凭证保存在系统用户的 `MineKUmusic` 数据目录中（Linux 为 `minekumusic`），现有登录首次启动时自动迁移。
 - 可拖动、缩放播放器窗口，并在设置中选择音频输出和音量均衡。
 - 播放栏可打开均衡器、变速变调，歌名旁的“+”可加入自建歌单；全服频道固定为 1 倍速，音调与均衡器仍可自行调整。
 - Windows 用户可在设置中打开“显示其它播放器”，个人音乐空闲时显示其他 App 的歌曲与歌词；全服频道不会被其他播放器接管。
 - 播放音乐时自动暂停原版背景音乐，暂停或停止播放后恢复；音乐盒和其他游戏声音照常播放。
-- 环境音效在“设置 → 音乐与 HUD”中开启；歌词字体放入 `config/dangomusic/fonts`，在“设置 → 歌词 → 歌词字体”中选择。
+- 在“设置 → 播放设置”中开启环境音效；在“驾驶舱歌词”中开启侧边歌词。将自定义字体放入 `config/dangomusic/fonts` 后，可在“三维歌词”中选择。
 - 在“全服音乐”中自行加入频道，搜索点歌、查看队列、撤回自己的待播歌曲和投票切歌。
 - “全服音乐 → 音乐账号”显示网易云、QQ 音乐账号状态。账号不可用时，玩家可扫码共享有效会员账号；贡献者享受对应平台免费点歌，并可随时撤回共享。
 - 管理员执行 `/music login netease` 或 `/music login qq`，在客户端扫码登录对应音源。搜索和扫码免费。

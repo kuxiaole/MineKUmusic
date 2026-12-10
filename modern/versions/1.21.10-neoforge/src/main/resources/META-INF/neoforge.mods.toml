@@ -1,17 +1,17 @@
 modLoader="javafml"
 loaderVersion="[4,)"
 license="GPL-3.0"
-issueTrackerURL="https://github.com/Sorihiko/DangoMusic/issues"
+issueTrackerURL="https://github.com/kuxiaole/MineKUmusic/issues"
 
 [[mods]]
 modId="dangomusic"
 version="${version}"
-displayName="Dango Music"
-authors="Sorihiko"
-displayURL="https://github.com/Sorihiko/DangoMusic"
+displayName="MineKU Music"
+authors="小乐 (MineKU Music), Sorihiko (DangoMusic)"
+displayURL="https://github.com/kuxiaole/MineKUmusic"
 logoFile="assets/dangomusic/icon.png"
 description='''
-A NetEase Cloud Music player inside Minecraft: liquid-glass player, 3D lyrics, song card, Dynamic Island and Listen Together.
+Personal music player for NetEase, QQ Music and Kugou, based on DangoMusic by Sorihiko.
 '''
 
 [[mixins]]

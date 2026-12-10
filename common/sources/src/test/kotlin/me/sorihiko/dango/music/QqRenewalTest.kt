@@ -68,6 +68,18 @@ class QqRenewalTest {
         assertFalse(QqRenewal.due(renewed))
     }
 
+    @Test fun renewalKeepsTheOriginalRefreshKeyWhenTheProviderOmitsIt() {
+        val original = account()
+        val session = QqAppSession({ request, _ ->
+            if (request.getAsJsonObject("req_0").text("method") == "Login")
+                response("""{"musicid":"12345","musickey":"fixture-fresh-key"}""")
+            else response("""{"musicid":"12345","nick":"Fixture"}""")
+        }, {})
+        val renewed = session.renew(original)!!
+        assertEquals("fixture-refresh", renewed.renewal?.text("refresh_key"))
+        assertEquals("fixture-token", renewed.renewal?.text("refresh_token"))
+    }
+
     @Test fun renewalCannotChangeTheAccountOwnerOrAcceptFailedVerification() {
         for (wrongOwner in listOf(true, false)) {
             val session = QqAppSession({ request, _ ->

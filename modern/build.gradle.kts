@@ -46,7 +46,7 @@ subprojects {
 
     group = "me.sorihiko.dango"
     version = modVersion
-    extensions.configure<BasePluginExtension> { archivesName.set("DangoMusic") }
+    extensions.configure<BasePluginExtension> { archivesName.set("MineKUmusic") }
 
     repositories {
         mavenCentral()
@@ -72,7 +72,7 @@ subprojects {
         options.encoding = "UTF-8"
     }
 
-    // 要打进 jar 的依赖：共用代码（common/core、common/ui）以及它们用到的 Kotlin 运行库、MP3 解码、二维码
+    // 要打进 jar 的依赖：共用代码（common/core、common/ui）以及它们用到的 Kotlin 运行库、MP3 / Ogg Vorbis 解码、二维码
     val shade = configurations.create("shade") {
         isCanBeResolved = true
         isCanBeConsumed = false
@@ -109,6 +109,8 @@ subprojects {
     // 先把依赖打进去、改包名（避免和其它 mod 冲突），再交给 Loom 转成运行时用的名字
     val shadowJar = tasks.named<ShadowJar>("shadowJar") {
         configurations.set(listOf(shade))
+        from(rootDir.resolve("../LICENSE"))
+        from(rootDir.resolve("../CREDITS.md"))
         archiveClassifier.set("dev-shadow")
         relocate("kotlin", "me.sorihiko.dango.shadow.kotlin")
         relocate("org.intellij.lang.annotations", "me.sorihiko.dango.shadow.annotations.intellij")
@@ -125,6 +127,6 @@ subprojects {
     tasks.named<RemapJarTask>("remapJar") {
         inputFile.set(shadowJar.flatMap { it.archiveFile })
         archiveVersion.set("$modVersion+$mcVersion")
-        archiveClassifier.set(loader)                 // DangoMusic-1.1.0+1.21.1-neoforge.jar
+        archiveClassifier.set(loader)                 // DangoMusic-<version>+1.21.1-neoforge.jar
     }
 }

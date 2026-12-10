@@ -32,7 +32,7 @@ if errorlevel 1 (
 )
 popd
 for /d %%d in (modern\versions\*) do (
-    for %%f in ("%%d\build\libs\DangoMusic-%VER%+*.jar") do xcopy /y /q "%%f" dist\ >nul
+    for %%f in ("%%d\build\libs\MineKUmusic-%VER%+*.jar") do xcopy /y /q "%%f" dist\ >nul
 )
 
 rem 26.x (Fabric / NeoForge) need JDK 25 (set DANGO_JDK25 to override the default path)
@@ -48,7 +48,7 @@ if errorlevel 1 (
 )
 popd
 for /d %%d in (modern26\versions\*) do (
-    for %%f in ("%%d\build\libs\DangoMusic-%VER%+*.jar") do xcopy /y /q "%%f" dist\ >nul
+    for %%f in ("%%d\build\libs\MineKUmusic-%VER%+*.jar") do xcopy /y /q "%%f" dist\ >nul
 )
 
 echo.

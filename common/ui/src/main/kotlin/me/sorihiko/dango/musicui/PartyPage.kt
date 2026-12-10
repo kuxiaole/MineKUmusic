@@ -83,7 +83,7 @@ internal class PartyPage(private val screen: MusicScreen) {
                     pendingRemoval = ""
                 }
                 codeFocused = searchTab
-                screen.sidebar.searchFocused = false
+                screen.top.searchFocused = false
                 screen.tracks.filterFocused = false
             }
         }
@@ -175,7 +175,7 @@ internal class PartyPage(private val screen: MusicScreen) {
             ui.card(searchRect, if (codeFocused) Theme.CARD_HOVER else Theme.CARD, 8f)
             val text = if (query.isEmpty() && !codeFocused) I18n.text("Search songs...") else query + if (codeFocused && caretVisible()) "|" else ""
             ui.text(ui.trim(text, searchRect.width - 20f, 11f), searchRect.x + 10f, searchRect.y + 10f, 11f, Theme.TEXT_PRIMARY)
-            ui.hits += searchRect to { codeFocused = true; screen.sidebar.searchFocused = false; screen.tracks.filterFocused = false }
+            ui.hits += searchRect to { codeFocused = true; screen.top.searchFocused = false; screen.tracks.filterFocused = false }
             ui.pill(LayoutBounds(searchRect.right + 10f, inputY, 72f, 30f), RED, I18n.text("Search")) { submitSearch() }
             statusY = inputY + 42f
         }

@@ -384,6 +384,16 @@ class ServerMusicTest {
         ServerMusic.next(); assertEquals("vote", sent.single().get("type").asString)
         assertEquals("fixture-current-song", sent.single().getAsJsonObject("body").get("instance").asString)
     }
+    @Test fun personalQueueMenuCannotStartPlaybackWhileListeningToTheChannel() {
+        welcome(); join()
+        val track = NeteaseTrack(101, "Fixture", emptyList(), 60000, "")
+        val queue = MusicPlayer.queue
+        assertFalse(MusicPlayer.canEditQueue)
+        assertEquals(MusicPlayer.QueueAdd.REFUSED, MusicPlayer.insertNext(track))
+        assertEquals(MusicPlayer.QueueAdd.REFUSED, MusicPlayer.enqueue(track))
+        assertSame(queue, MusicPlayer.queue)
+        assertTrue(ServerMusic.joined)
+    }
     @Test fun prefetchedServerAudioIsReusedAfterTheTrackChanges() {
         val requests = AtomicInteger()
         val downloaded = CountDownLatch(1)
