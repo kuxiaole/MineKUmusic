@@ -44,17 +44,48 @@ object CoverCache {
     private const val IN_USE_MS = 500L
     /** 每次 upload() 最多上传几张 */
     private const val UPLOADS_PER_CALL = 8
+    private const val MAX_WAITING = 64
+    private val requested = ConcurrentHashMap.newKeySet<String>()
+    private val waiting = ConcurrentHashMap<String, CoverTask>()
+    private class CoverTask(val key: String, val work: () -> Unit) : Runnable {
+        @Volatile var lastViewed = System.nanoTime()
+
+        fun discard() {
+            waiting.remove(key, this)
+            requested.remove(key)
+        }
+
+        override fun run() {
+            waiting.remove(key, this)
+            if (System.nanoTime() - lastViewed > TimeUnit.MILLISECONDS.toNanos(IN_USE_MS)) requested.remove(key)
+            else work()
+        }
+    }
     /**
      * 下载线程：后加的任务先做（屏幕上正在看的封面优先，滚过去的旧请求排后面）
      */
     private val worker = ThreadPoolExecutor(
         3, 3, 0L, TimeUnit.MILLISECONDS,
-        object : LinkedBlockingDeque<Runnable>() {
-            override fun offer(e: Runnable): Boolean = offerFirst(e)
+        object : LinkedBlockingDeque<Runnable>(MAX_WAITING) {
+            override fun offer(e: Runnable): Boolean {
+                // 唯一生产者是渲染线程。满时丢掉最早排队的任务，滚回来仍可重新请求。
+                while (!offerFirst(e)) (pollLast() as? CoverTask)?.discard()
+                return true
+            }
         },
     ) { r -> Thread(r, "Dango-CoverCache").apply { isDaemon = true } }
 
-    private val requested = ConcurrentHashMap.newKeySet<String>()
+    private fun claim(key: String): Boolean {
+        if (requested.add(key)) return true
+        waiting[key]?.lastViewed = System.nanoTime()
+        return false
+    }
+
+    private fun schedule(key: String, work: () -> Unit) {
+        val task = CoverTask(key, work)
+        waiting[key] = task
+        worker.execute(task)
+    }
     /** 下载失败的时间：过一会儿再重试 */
     private val failedAt = ConcurrentHashMap<String, Long>()
     private const val RETRY_MS = 8000L
@@ -70,7 +101,6 @@ object CoverCache {
     private val sources = object : LinkedHashMap<String, BufferedImage>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BufferedImage>) = size > MAX_SOURCES
     }
-    private val roundQueued = HashSet<String>()
     /** 下载好的高清原图（只用来做圆角版，不直接上传）；删掉时允许以后重新下载 */
     private val readyLarge = ConcurrentLinkedQueue<Pair<String, BufferedImage>>()
     private val largeSources = object : LinkedHashMap<String, BufferedImage>(16, 0.75f, true) {
@@ -123,7 +153,6 @@ object CoverCache {
     private fun evict(key: String, tex: Texture, removeFromMap: Boolean = true) {
         DangoClient.gfx.textures.delete(tex)
         requested.remove(key)
-        roundQueued.remove(key)
         lastUsed.remove(key)
         if (removeFromMap) textures.remove(key)
     }
@@ -137,13 +166,13 @@ object CoverCache {
         if (url.isEmpty()) return null
         val failed = failedAt[key]
         if (failed != null && System.currentTimeMillis() - failed < RETRY_MS) return null
-        if (!requested.add(key)) return null
+        if (!claim(key)) return null
         // 以前下载过、只是纹理被删了：直接拿内存里的图重新上传（下一帧就有）
         sources[key]?.let {
             ready.add(key to it)
             return null
         }
-        worker.execute {
+        schedule(key) {
             var ok = false
             var why = ""
             try {
@@ -189,14 +218,7 @@ object CoverCache {
         }
         get(key, url)                                  // 确保原图在下载 / 已缓存
         val src = sources[key] ?: return null
-        if (roundQueued.add(rk)) {
-            worker.execute {
-                try {
-                    ready.add(rk to roundCorners(src, ratio))
-                } catch (_: Exception) {
-                }
-            }
-        }
+        queueRounded(rk, src, ratio)
         return null
     }
 
@@ -214,16 +236,18 @@ object CoverCache {
             return it
         }
         val src = largeSource(lk, url) ?: return null
-        if (roundQueued.add(rk)) {
-            worker.execute {
-                try {
-                    ready.add(rk to roundCorners(src, ratio))
-                } catch (_: Exception) {
-                    // 做不出来就继续用小图
-                }
+        queueRounded(rk, src, ratio)
+        return null
+    }
+
+    private fun queueRounded(key: String, src: BufferedImage, ratio: Float) {
+        if (claim(key)) schedule(key) {
+            try {
+                ready.add(key to roundCorners(src, ratio))
+            } catch (_: Exception) {
+                requested.remove(key)
             }
         }
-        return null
     }
 
     /** 大尺寸显示的歌曲封面：高清版好了用高清版，否则先用小图 */
@@ -239,8 +263,8 @@ object CoverCache {
         if (url.isEmpty()) return null
         val failed = failedAt[key]
         if (failed != null && System.currentTimeMillis() - failed < RETRY_MS) return null
-        if (!requested.add(key)) return null
-        worker.execute {
+        if (!claim(key)) return null
+        schedule(key) {
             var ok = false
             var why = ""
             val full = sizedUrl(url, LARGE)

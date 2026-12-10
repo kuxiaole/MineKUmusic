@@ -62,6 +62,9 @@ public final class MusicServer implements AutoCloseable {
     private long paymentRetryAt;
     private String paymentNotice = "";
     private long ticks, lastBroadcastRevision = -1;
+    private Checkpoint lastCheckpoint;
+    private long lastCheckpointPosition;
+    private CompletableFuture<Void> lastWrite = CompletableFuture.completedFuture(null);
     private boolean reloading;
     private volatile MusicCommands.Snapshot commandState = MusicCommands.Snapshot.EMPTY;
     private static final class Session {
@@ -77,6 +80,7 @@ public final class MusicServer implements AutoCloseable {
     private record Request(Peer peer, String requestId, SongRef song, Session session, Quote quote) {}
     private record PrefetchRequest(String instance, String entryId) {}
     private record Purchase(EconomyService.Payment payment, MusicProtocol.Track track, String requestId, String currency) {}
+    private record Checkpoint(long queueRevision, String instance, boolean paused, boolean ready, Purchase purchase) {}
     private static final class ChatSearch {
         final String id = UUID.randomUUID().toString();
         final String query, source;
@@ -123,7 +127,7 @@ public final class MusicServer implements AutoCloseable {
             chatSearches.values().removeIf(search -> System.nanoTime() >= search.expires);
             if (purchase != null && !paying && System.nanoTime() >= paymentRetryAt) pay();
             if (++ticks % this.config.syncSeconds() == 0 || lastBroadcastRevision != engine.revision()) broadcast();
-            if (ticks % 5 == 0) persist();
+            if (ticks % 5 == 0) persist(true);
         }), 0, 1, TimeUnit.SECONDS);
     }
     public void receive(Peer peer, byte[] bytes) {
@@ -364,7 +368,7 @@ public final class MusicServer implements AutoCloseable {
         if (purchase == null || paying) return;
         paying = true;
         Purchase accepted = purchase;
-        persist().whenComplete((ignored, error) -> submit(() -> {
+        persist(true).whenComplete((ignored, error) -> submit(() -> {
             if (error != null) {
                 paying = false; paymentRetryAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
                 endpoint.notice(accepted.payment.playerId(), messages.translated("Could not save the song request; payment processing is paused. Retrying.", false));
@@ -510,6 +514,7 @@ public final class MusicServer implements AutoCloseable {
         if (!engine.subscribed(id.toString())) return;
         JsonObject body = new JsonObject();
         body.addProperty("instance", request.instance()); body.addProperty("revision", engine.revision());
+        body.addProperty("queueRevision", engine.queueRevision());
         body.addProperty("entryId", request.entryId()); body.add("track", GSON.toJsonTree(source.track()));
         body.addProperty("url", source.url()); send(id, "prefetchAudio", "", body);
     }
@@ -557,6 +562,7 @@ public final class MusicServer implements AutoCloseable {
         int from = page * PAGE_SIZE, to = Math.min(from + PAGE_SIZE, engine.queue().size());
         JsonObject body = new JsonObject(); body.addProperty("page", page); body.addProperty("total", engine.queue().size());
         body.addProperty("revision", engine.revision()); body.addProperty("hasNext", to < engine.queue().size());
+        body.addProperty("queueRevision", engine.queueRevision());
         body.add("entries", GSON.toJsonTree(engine.queue().subList(from, to))); send(id, "queuePage", rid, body);
     }
     private void broadcast() {
@@ -564,7 +570,7 @@ public final class MusicServer implements AutoCloseable {
         for (UUID id : new ArrayList<>(sessions.keySet())) snapshot(id, "", 0);
         lastBroadcastRevision = engine.revision();
     }
-    private void changed() { pump(); prefetchNext(); broadcast(); persist(); }
+    private void changed() { pump(); prefetchNext(); broadcast(); persist(false); }
     private void result(Peer peer, String rid, boolean ok, String text) {
         result(peer, rid, ok, text, messages.translated(text, ok));
     }
@@ -723,10 +729,18 @@ public final class MusicServer implements AutoCloseable {
             tell(peer.id(), "reload.success");
         }));
     }
-    private CompletionStage<Void> persist() {
+    private CompletionStage<Void> persist(boolean checkpointProgress) {
+        Checkpoint checkpoint = new Checkpoint(engine.queueRevision(), engine.instance(), engine.paused(), engine.isReady(), purchase);
+        if (checkpoint.equals(lastCheckpoint) && !lastWrite.isCompletedExceptionally()
+                && (!checkpointProgress || engine.position() == lastCheckpointPosition)) return lastWrite;
+
         JsonObject state = engine.save(); state.add("pendingPurchase", GSON.toJsonTree(purchase));
         String data = GSON.toJson(state);
         CompletableFuture<Void> saved = new CompletableFuture<>();
+        // Only the queue executor owns these fields. Payment waits on the actual disk write, including retries.
+        lastCheckpoint = checkpoint;
+        lastCheckpointPosition = state.get("positionMs").getAsLong();
+        lastWrite = saved;
         if (!disk.isShutdown()) disk.execute(() -> {
             try {
                 StateFiles.write(stateFile, data); saved.complete(null);
@@ -744,7 +758,7 @@ public final class MusicServer implements AutoCloseable {
     @Override public void close() {
         if (!closed.compareAndSet(false, true)) return;
         owner.execute(() -> {
-            persist(); sessions.clear(); chatSearches.clear(); requests.clear();
+            persist(true); sessions.clear(); chatSearches.clear(); requests.clear();
             disk.execute(() -> termination.complete(null)); disk.shutdown();
         });
         owner.shutdown(); accounts.close(); logins.close(); provider.close(); io.shutdownNow(); decoders.clear();

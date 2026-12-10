@@ -190,6 +190,30 @@ class RequestFeeTest {
         assertEquals(1, withdrawals.size());
         assertEquals(1, announcements.size());
     }
+    @Test void aFailedCheckpointMustBeRetriedBeforeCharging() throws Exception {
+        start(true);
+        String quote = quote(101);
+        Path state = directory.resolve("queue.json");
+        await(() -> Files.isRegularFile(state));
+        Path blocked = Files.createDirectory(directory.resolve("queue.json.tmp"));
+        delayed = new CompletableFuture<>();
+        try {
+            send("confirmRequest", confirmation(quote));
+            await(() -> !errors.isEmpty());
+            assertTrue(payments.isEmpty());
+        } finally {
+            Files.delete(blocked);
+        }
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (payments.isEmpty() && System.nanoTime() < deadline) Thread.sleep(30);
+        assertEquals(1, payments.size());
+        var saved = JsonParser.parseString(Files.readString(state)).getAsJsonObject();
+        assertEquals(payments.getFirst().id(), saved.getAsJsonObject("pendingPurchase").getAsJsonObject("payment").get("id").getAsString());
+        delayed.complete(EconomyService.Result.paid());
+        await(() -> !of("audio").isEmpty());
+        assertTrue(errors.stream().allMatch(java.io.IOException.class::isInstance), errors.toString());
+        errors.clear();
+    }
     @Test void unavailableSongNeverReachesTheEconomy() throws Exception {
         start(true); String rid = send("confirmRequest", confirmation(quote(404))); awaitResult(rid);
         assertFalse(last("result").get("ok").getAsBoolean()); assertTrue(payments.isEmpty());

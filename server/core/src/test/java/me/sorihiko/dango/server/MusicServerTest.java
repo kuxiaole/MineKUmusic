@@ -398,6 +398,25 @@ class MusicServerTest {
             assertTrue(wire.errors.isEmpty(), wire.errors.toString());
         }
     }
+    @Test void idleQueueIsNotRewrittenByListenersOrCheckpoints() throws Exception {
+        Wire wire = new Wire(); var a = peer("A");
+        MusicServer server = server(wire);
+        Path file = directory.resolve("queue.json");
+        var marker = java.nio.file.attribute.FileTime.fromMillis(1_000_000L);
+        try (server) {
+            send(server, a, "hello"); send(server, a, "subscribe");
+            await(() -> Files.isRegularFile(file));
+            Files.setLastModifiedTime(file, marker);
+            send(server, a, "unsubscribe");
+            int snapshots = wire.of(a.id(), "snapshot").size();
+            // Six periodic snapshots span at least one five-second checkpoint.
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (wire.of(a.id(), "snapshot").size() < snapshots + 7 && System.nanoTime() < deadline) Thread.sleep(30);
+            assertTrue(wire.of(a.id(), "snapshot").size() >= snapshots + 7);
+        }
+        server.termination().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        assertEquals(marker, Files.getLastModifiedTime(file));
+    }
     @Test void searchIsPagedAndShutdownPersistsCurrentSong() throws Exception {
         Wire wire = new Wire(); var a = peer("A");
         MusicServer initial = server(wire);

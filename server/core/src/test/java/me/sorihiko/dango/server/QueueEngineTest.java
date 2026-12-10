@@ -10,6 +10,21 @@ class QueueEngineTest {
     private final AtomicLong clock = new AtomicLong();
     private QueueEngine engine(int limit, int cooldown) { return new QueueEngine(clock::get, limit, 100, cooldown); }
     private Track song(long id) { return new Track(id, "Synthetic track " + id, List.of("Test artist"), 180000, ""); }
+    @Test void queueRevisionTracksOnlyChangesToPendingSongs() {
+        QueueEngine e = engine(3, 0);
+        e.subscribe("a"); assertEquals(0, e.queueRevision());
+        e.add("a", "A", song(1));
+        long queued = e.queueRevision();
+        e.selectNext(); assertTrue(e.queueRevision() > queued);
+        long selected = e.queueRevision();
+        e.ready(); e.subscribe("b"); e.vote("a"); e.unsubscribe("a"); e.pause(true);
+        assertEquals(selected, e.state().get("queueRevision").getAsLong());
+        var second = e.add("b", "B", song(2)); queued = e.queueRevision();
+        e.remove("b", second.entryId, false); assertTrue(e.queueRevision() > queued);
+        e.add("b", "B", song(3)); queued = e.queueRevision();
+        e.clear(); assertTrue(e.queueRevision() > queued);
+        long empty = e.queueRevision(); e.clear(); assertEquals(empty, e.queueRevision());
+    }
     @Test void requestsRequireSubscription() {
         QueueEngine e = engine(3, 0);
         assertThrows(QueueEngine.RuleException.class, () -> e.add("a", "A", song(1)));

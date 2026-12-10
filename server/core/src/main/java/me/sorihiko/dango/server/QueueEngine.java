@@ -23,7 +23,7 @@ public final class QueueEngine {
     private String instance = "";
     private String voteInitiator = "";
     private boolean paused, ready;
-    private long baseMs, anchorNanos, revision;
+    private long baseMs, anchorNanos, revision, queueRevision;
 
     public QueueEngine(LongSupplier clock, int playerLimit, int queueLimit, long cooldownSeconds) {
         this.clock = clock;
@@ -63,14 +63,14 @@ public final class QueueEngine {
         if (current != null && current.entryId.equals(entryId)) return current;
         for (Entry existing : queue) if (existing.entryId.equals(entryId)) return existing;
         Entry entry = new Entry(track, id, name); entry.entryId = entryId; queue.add(entry);
-        lastRequest.put(id, clock.getAsLong()); revision++; return entry;
+        lastRequest.put(id, clock.getAsLong()); queueRevision = ++revision; return entry;
     }
     public void remove(String id, String entryId, boolean admin) {
         if (!admin && !subscribed(id)) throw new RuleException("Join the channel before withdrawing a song");
         Entry found = queue.stream().filter(e -> e.entryId.equals(entryId)).findFirst()
                 .orElseThrow(() -> new RuleException("That pending song no longer exists"));
         if (!admin && !found.requesterId.equals(id)) throw new RuleException("You can only withdraw your own songs");
-        queue.remove(found); revision++;
+        queue.remove(found); queueRevision = ++revision;
     }
     public boolean vote(String id) {
         return vote(id, id);
@@ -88,11 +88,14 @@ public final class QueueEngine {
     private boolean voteThresholdReached() { return current != null && !listeners.isEmpty() && votes.size() >= votesRequired(); }
     private void clearVotes() { votes.clear(); voteInitiator = ""; }
     public void skip() { current = null; instance = ""; baseMs = 0; ready = false; clearVotes(); revision++; }
-    public void clear() { queue.clear(); skip(); }
+    public void clear() {
+        skip();
+        if (!queue.isEmpty()) { queue.clear(); queueRevision = revision; }
+    }
     public Entry selectNext() {
         if (current == null && !queue.isEmpty()) {
             current = queue.remove(0); instance = UUID.randomUUID().toString();
-            baseMs = 0; ready = false; clearVotes(); revision++;
+            baseMs = 0; ready = false; clearVotes(); queueRevision = ++revision;
         }
         return current;
     }
@@ -108,6 +111,7 @@ public final class QueueEngine {
     public boolean isReady() { return ready; }
     public boolean paused() { return paused; }
     public long revision() { return revision; }
+    public long queueRevision() { return queueRevision; }
     public List<Entry> queue() { return Collections.unmodifiableList(queue); }
     public int listeners() { return listeners.size(); }
     public int votes() { return votes.size(); }
@@ -118,6 +122,7 @@ public final class QueueEngine {
     public JsonObject state() {
         JsonObject out = new JsonObject();
         out.addProperty("revision", revision); out.addProperty("instance", instance);
+        out.addProperty("queueRevision", queueRevision);
         out.add("current", MusicProtocol.GSON.toJsonTree(current));
         out.addProperty("positionMs", position()); out.addProperty("paused", paused);
         out.addProperty("ready", ready); out.addProperty("listeners", listeners.size());
@@ -139,7 +144,7 @@ public final class QueueEngine {
         }
         baseMs = current == null ? 0 : Math.max(0, Math.min(current.track.durationMs, MusicProtocol.number(saved, "positionMs", 0)));
         paused = MusicProtocol.bool(saved, "paused", false); ready = false;
-        instance = current == null ? "" : UUID.randomUUID().toString(); revision++;
+        instance = current == null ? "" : UUID.randomUUID().toString(); queueRevision = ++revision;
     }
     private boolean valid(Entry entry) {
         if (entry == null || entry.track == null || entry.track.durationMs <= 0 || entry.entryId == null || entry.requesterId == null) return false;

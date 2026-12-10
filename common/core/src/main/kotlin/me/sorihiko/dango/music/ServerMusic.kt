@@ -177,9 +177,10 @@ object ServerMusic {
                     } ?: emptyList()
                     val sent = MusicProtocol.number(body, "sentNanos", 0)
                     if (sent > 0) oneWayMs = ((System.nanoTime() - sent) / 2_000_000L).coerceIn(0, 2000)
-                    applyState(body)
-                    if (desired && MusicProtocol.bool(body, "subscribed", false)) enter()
-                    if (queueRevision != revision && pending.values.none { it.first == "queue" }) requestQueue(queuePage)
+                    if (applyState(body)) {
+                        if (desired && MusicProtocol.bool(body, "subscribed", false)) enter()
+                        if (queueRevision < queueVersion(body) && pending.values.none { it.first == "queue" }) requestQueue(queuePage)
+                    }
                 }
                 "audio" -> {
                     if (!joined || !desired || !applyState(body)) return
@@ -200,12 +201,12 @@ object ServerMusic {
                     val entryId = MusicProtocol.string(body, "entryId", "")
                     val track = body.get("track")?.takeUnless { it.isJsonNull }
                         ?.let { MusicProtocol.GSON.fromJson(it, MusicProtocol.Track::class.java) } ?: return
-                    if (entryId.isEmpty() || queueRevision == revision && queuePage == 0 && queue.firstOrNull()?.entryId != entryId) return
+                    if (entryId.isEmpty() || queueRevision == queueVersion(body) && queuePage == 0 && queue.firstOrNull()?.entryId != entryId) return
                     val url = MusicProtocol.string(body, "url", "")
                     if (url.isNotEmpty()) MusicPlayer.prefetchServerTrack(toTrack(track), url, entryId)
                 }
                 "queuePage" -> {
-                    val receivedRevision = MusicProtocol.number(body, "revision", -1)
+                    val receivedRevision = queueVersion(body)
                     if (receivedRevision >= queueRevision) {
                         queueRevision = receivedRevision
                         queue = body.getAsJsonArray("entries").map { MusicProtocol.GSON.fromJson(it, MusicProtocol.Entry::class.java) }
@@ -251,6 +252,9 @@ object ServerMusic {
             if (rid.isNotEmpty() && !keepPending) pending.remove(rid)
         } catch (e: Exception) { status = "Incompatible server music response"; DangoLogger.warn("Music channel response: {}", e.toString()) }
     }
+    // Older servers only advertise the channel-wide revision.
+    private fun queueVersion(body: JsonObject) = MusicProtocol.number(body, "queueRevision", MusicProtocol.number(body, "revision", -1))
+
     private fun applyState(body: JsonObject): Boolean {
         val rev = MusicProtocol.number(body, "revision", -1)
         if (rev < revision) return false

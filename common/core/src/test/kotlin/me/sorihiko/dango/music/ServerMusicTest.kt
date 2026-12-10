@@ -66,6 +66,25 @@ class ServerMusicTest {
         val rid = sent.last { it.get("type").asString == "subscribe" }.get("requestId").asString
         deliver("result", JsonObject().apply { addProperty("ok", true); addProperty("message", "Joined server music") }, rid)
     }
+    @Test fun queueRefreshUsesTheListRevisionAndFallsBackForOlderServers() {
+        for (separateRevision in listOf(true, false)) {
+            ServerMusic.disconnected()
+            welcome()
+            val request = sent.last { it.get("type").asString == "queue" }.get("requestId").asString
+            fun state(revision: Long, queueVersion: Long) = JsonObject().apply {
+                addProperty("revision", revision)
+                if (separateRevision) addProperty("queueRevision", queueVersion)
+            }
+            deliver("queuePage", state(10, 4).apply { add("entries", com.google.gson.JsonArray()) }, request)
+            sent.clear()
+            deliver("snapshot", state(11, 4).apply { addProperty("listeners", 7); addProperty("votes", 1) })
+            assertEquals(7, ServerMusic.listeners)
+            assertEquals(1, ServerMusic.votes)
+            assertEquals(if (separateRevision) 0 else 1, sent.count { it.get("type").asString == "queue" })
+            deliver("snapshot", state(12, 12))
+            assertEquals(1, sent.count { it.get("type").asString == "queue" })
+        }
+    }
     @Test fun serverChannelLocksSpeedButKeepsPitchAndEqualizer() {
         val key = "netease:sync-tuning-fixture"
         val saved = SoundTuning.get(null)
