@@ -43,6 +43,10 @@ internal object GlCache {
  * 每个版本在 src/mc<版本>/ 里放一份，构建时按版本选用，对外的样子完全一样。
  */
 internal object McCompat {
+    fun mouseX(): Double = Minecraft.getInstance().mouseHandler.xpos()
+    fun mouseY(): Double = Minecraft.getInstance().mouseHandler.ypos()
+    fun soundKey(state: net.minecraft.world.level.block.state.BlockState): String = soundTypeKey(state.soundType)
+
     /** 游戏（包括其他模组）已经加载完：加载画面已经消失 */
     fun gameLoaded(mc: Minecraft): Boolean = mc.overlay == null
 

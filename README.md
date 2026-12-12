@@ -2,7 +2,7 @@
 
 本版本由 **小乐** 开发，基于 **Sorihiko / DangoMusic** 修改，提供个人音乐和自愿加入的全服音乐频道；服务端队列与 Velocity 群组服实现参考 **Coloryr / AllMusic**。项目、插件和发行文件名称为 **MineKUmusic**，客户端内显示为 **MineKU Music**。
 
-全服频道支持 Minecraft **26.1.2 / 26.2 / 26.3 Fabric / NeoForge 客户端**、**Paper / Folia 通用服务器插件**和 **Velocity 插件**，使用 Java 25。Releases 也提供 1.20.1（Fabric / Forge）以及 1.21.1、1.21.10、1.21.11（Fabric / NeoForge）的个人播放客户端。
+全服频道支持 Minecraft **26.1.2 / 26.2 / 26.3 / 26.4 Fabric / NeoForge 客户端**、**Paper / Folia 通用服务器插件**和 **Velocity 插件**，使用 Java 25。Releases 也提供 1.20.1（Fabric / Forge）以及 1.21.1、1.21.10、1.21.11（Fabric / NeoForge）的个人播放客户端。
 
 源码仓库：[kuxiaole / MineKUmusic](https://github.com/kuxiaole/MineKUmusic)。问题反馈：[Issues](https://github.com/kuxiaole/MineKUmusic/issues)。下载和更新记录：[Releases](https://github.com/kuxiaole/MineKUmusic/releases)。
 
@@ -33,14 +33,16 @@ DangoMusic 原有界面代码还注明排版参考 MuoniumPlayer，此项上游�
 
 | 组件 | 文件 | 安装位置 |
 | --- | --- | --- |
-| 26.3 Fabric 客户端 | `MineKUmusic-1.8.1+26.3-fabric.jar` | 26.3 客户端 `mods`，同时安装对应 Fabric API |
-| 26.3 NeoForge 客户端 | `MineKUmusic-1.8.1+26.3-neoforge.jar` | 26.3 客户端 `mods` |
-| 26.2 Fabric 客户端 | `MineKUmusic-1.8.1+26.2-fabric.jar` | 26.2 客户端 `mods`，同时安装对应 Fabric API |
-| 26.2 NeoForge 客户端 | `MineKUmusic-1.8.1+26.2-neoforge.jar` | 26.2 客户端 `mods` |
-| 26.1.2 Fabric 客户端 | `MineKUmusic-1.8.1+26.1.2-fabric.jar` | 26.1.2 客户端 `mods`，同时安装对应 Fabric API |
-| 26.1.2 NeoForge 客户端 | `MineKUmusic-1.8.1+26.1.2-neoforge.jar` | 26.1.2 客户端 `mods` |
-| 独立 Paper / Folia 插件 / 群组服经济桥接 | `MineKUmusic-server-1.8.1.jar` | Paper / Folia 26.1.2 / 26.2 / 26.3 的 `plugins`，群组服收费时使用经济桥接模式 |
-| Velocity 群组服插件 | `MineKUmusic-server-1.8.1-velocity.jar` | Velocity `plugins`，统一管理全服队列 |
+| 26.4 Fabric 客户端 | `MineKUmusic-1.8.2+26.4-fabric.jar` | 26.4 客户端 `mods`，同时安装对应 Fabric API |
+| 26.4 NeoForge 客户端 | `MineKUmusic-1.8.2+26.4-neoforge.jar` | 26.4 客户端 `mods` |
+| 26.3 Fabric 客户端 | `MineKUmusic-1.8.2+26.3-fabric.jar` | 26.3 客户端 `mods`，同时安装对应 Fabric API |
+| 26.3 NeoForge 客户端 | `MineKUmusic-1.8.2+26.3-neoforge.jar` | 26.3 客户端 `mods` |
+| 26.2 Fabric 客户端 | `MineKUmusic-1.8.2+26.2-fabric.jar` | 26.2 客户端 `mods`，同时安装对应 Fabric API |
+| 26.2 NeoForge 客户端 | `MineKUmusic-1.8.2+26.2-neoforge.jar` | 26.2 客户端 `mods` |
+| 26.1.2 Fabric 客户端 | `MineKUmusic-1.8.2+26.1.2-fabric.jar` | 26.1.2 客户端 `mods`，同时安装对应 Fabric API |
+| 26.1.2 NeoForge 客户端 | `MineKUmusic-1.8.2+26.1.2-neoforge.jar` | 26.1.2 客户端 `mods` |
+| 独立 Paper / Folia 插件 / 群组服经济桥接 | `MineKUmusic-server-1.8.2.jar` | Paper 26.1.2 / 26.2 / 26.3 / 26.4，或 Folia 26.1.2 / 26.2 / 26.3 的 `plugins`；群组服收费时使用经济桥接模式 |
+| Velocity 群组服插件 | `MineKUmusic-server-1.8.2-velocity.jar` | Velocity `plugins`，统一管理全服队列 |
 
 26.1.2 客户端 JAR 同时适用于 26.1 / 26.1.1，选择对应游戏版本的加载器及 Fabric API。
 
@@ -65,7 +67,7 @@ DangoMusic 原有界面代码还注明排版参考 MuoniumPlayer，此项上游�
 - 暂停只暂停本人收听；手动退出频道恢复个人播放。从全服频道退服后，个人音乐自动暂停；原本在个人频道则保留播放状态。群组切服由 Velocity 维持同一频道。
 - `/minekumusic` 或 `/minekumusic help` 显示彩色中文帮助，品牌标题只显示一次，每条指令提供执行或填入输入框的按钮；也可使用 `/music`、`/kum` 两个别名。Tab 按权限和输入前缀补全指令、队列页码及可操作的待播条目 ID。管理员使用 `/minekumusic reload` 热重载常用配置、聊天语言和配色，保留播放、队列和交易记录；`/minekumusic help reload` 查看重载范围。
 
-26.1.2 使用 OpenGL；26.2 / 26.3 可使用 OpenGL 或 Vulkan；Vulkan 通过离屏 OpenGL 环境绘制，需要驱动支持创建该环境，3D 歌词会覆盖手部画面。全服频道仅使用音源正常授权返回的完整 MP3，服务器账号与客户端个人登录分开配置。全服账号分别保存在 `netease-cookie.json` 和 `qq-cookie.json`，格式为浏览器 Cookie JSON 数组；群组服在 Velocity 端配置。详见 [JSON 账号配置](SERVER-MUSIC.md#配置会员账号仅-json)。
+26.1.2 使用 OpenGL；26.2 / 26.3 已适配 OpenGL 或 Vulkan，Vulkan 通过离屏 OpenGL 环境绘制，需要驱动支持创建该环境，3D 歌词会覆盖手部画面。26.4 客户端适配已编译验证，尚未进行游戏内测试；Paper 26.4 API 编译与服务端检查通过，尚未进行游戏内服务器测试；Folia 支持范围仍到 26.3。全服频道仅使用音源正常授权返回的完整 MP3，服务器账号与客户端个人登录分开配置。全服账号分别保存在 `netease-cookie.json` 和 `qq-cookie.json`，格式为浏览器 Cookie JSON 数组；群组服在 Velocity 端配置。详见 [JSON 账号配置](SERVER-MUSIC.md#配置会员账号仅-json)。
 
 ## 聊天语言与配色
 
@@ -93,6 +95,7 @@ currency-name=KU币
 .\gradlew.bat :26.1.2-fabric:build :26.1.2-neoforge:build
 .\gradlew.bat :26.2-fabric:build :26.2-neoforge:build
 .\gradlew.bat :26.3-fabric:build :26.3-neoforge:build
+.\gradlew.bat :26.4-fabric:build :26.4-neoforge:build
 .\gradlew.bat -p ..\common :sources:test :core:test
 .\gradlew.bat -p ..\server build
 ```
@@ -103,6 +106,7 @@ Linux / macOS 在同一目录使用：
 ./gradlew :26.1.2-fabric:build :26.1.2-neoforge:build
 ./gradlew :26.2-fabric:build :26.2-neoforge:build
 ./gradlew :26.3-fabric:build :26.3-neoforge:build
+./gradlew :26.4-fabric:build :26.4-neoforge:build
 ./gradlew -p ../common :sources:test :core:test
 ./gradlew -p ../server build
 ```

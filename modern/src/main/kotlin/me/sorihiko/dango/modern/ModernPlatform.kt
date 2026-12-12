@@ -10,7 +10,6 @@ import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
 import net.minecraft.tags.BlockTags
 import net.minecraft.world.level.block.LeavesBlock
-import net.minecraft.world.level.block.SoundType
 import net.minecraft.client.gui.screens.ChatScreen
 import net.minecraft.client.gui.screens.TitleScreen
 
@@ -33,9 +32,9 @@ object ModernPlatform : Platform {
 
     // GLFW 给的是窗口坐标，换算成帧缓冲像素（高 DPI 屏幕上两者不一样）
     override val mouseX: Int
-        get() = (mc.mouseHandler.xpos() * mc.window.width / mc.window.screenWidth.coerceAtLeast(1)).toInt()
+        get() = (McCompat.mouseX() * mc.window.width / mc.window.screenWidth.coerceAtLeast(1)).toInt()
     override val mouseY: Int
-        get() = (mc.mouseHandler.ypos() * mc.window.height / mc.window.screenHeight.coerceAtLeast(1)).toInt()
+        get() = (McCompat.mouseY() * mc.window.height / mc.window.screenHeight.coerceAtLeast(1)).toInt()
 
     override fun isMouseDown(button: Int): Boolean = McCompat.isMouseDown(button)
 
@@ -120,7 +119,7 @@ object ModernPlatform : Platform {
         val state = level.getBlockState(probe)
         return absorptionCache.getOrPut(state) {
             if (state.isAir || isAcousticLeaves(state) || !state.fluidState.isEmpty || state.getCollisionShape(level, probe).isEmpty) -1f
-            else soundAbsorptionOf(state.soundType)
+            else soundAbsorptionOf(McCompat.soundKey(state))
         }
     }
 
@@ -156,19 +155,28 @@ object ModernPlatform : Platform {
  * 方块按脚步声的材质分几类，吸音系数参考常见建筑材料（中频）：
  * 石头、砖约 2~3%，金属 4%，玻璃 5%，木头约 12%，泥土、草约 30%，沙砾 35%，苔藓 45%，雪 50%，羊毛约 70%
  */
-private fun soundAbsorptionOf(sound: SoundType): Float = when (sound) {
-    SoundType.STONE, SoundType.DEEPSLATE, SoundType.TUFF, SoundType.CALCITE, SoundType.BASALT,
-    SoundType.NETHER_BRICKS, SoundType.NETHERRACK -> 0.03f
-    SoundType.METAL, SoundType.COPPER -> 0.04f
-    SoundType.GLASS -> 0.05f
-    SoundType.WOOD, SoundType.BAMBOO_WOOD, SoundType.CHERRY_WOOD, SoundType.NETHER_WOOD -> 0.12f
-    SoundType.GRASS, SoundType.ROOTED_DIRT, SoundType.MUD -> 0.3f
-    SoundType.GRAVEL, SoundType.SAND, SoundType.SOUL_SAND -> 0.35f
-    SoundType.MOSS -> 0.45f
-    SoundType.SNOW, SoundType.POWDER_SNOW -> 0.5f
-    SoundType.WOOL -> 0.7f
+private fun soundAbsorptionOf(sound: String): Float = when (sound) {
+    "stone", "deepslate", "tuff", "calcite", "basalt", "nether_bricks", "netherrack" -> 0.03f
+    "metal", "copper" -> 0.04f
+    "glass" -> 0.05f
+    "wood", "bamboo_wood", "bamboo", "cherry_wood", "cherry", "nether_wood" -> 0.12f
+    "grass", "rooted_dirt", "mud" -> 0.3f
+    "gravel", "sand", "soul_sand" -> 0.35f
+    "moss" -> 0.45f
+    "snow", "powder_snow" -> 0.5f
+    "wool" -> 0.7f
     else -> 0.1f
 }
+
+private val soundTypeNames = java.util.concurrent.ConcurrentHashMap<Class<*>, Map<Any, String>>()
+
+internal fun soundTypeKey(sound: Any): String = soundTypeNames.computeIfAbsent(sound.javaClass) { type ->
+    val names = java.util.IdentityHashMap<Any, String>()
+    type.fields
+        .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && type.isAssignableFrom(it.type) }
+        .forEach { field -> runCatching { names[field.get(null)] = field.name.lowercase() } }
+    names
+}[sound].orEmpty()
 
 /** 环境音效看周围闭塞程度时，每个方向最多看几格 */
 private const val ENCLOSURE_RANGE = 6

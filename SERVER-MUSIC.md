@@ -1,18 +1,19 @@
 # MineKUmusic 全服音乐
 
-Minecraft 26.1.2 / 26.2 / 26.3 的 Fabric / NeoForge 客户端与 Paper / Folia / Velocity 插件。所有组件使用 Java 25。项目、插件和发行文件名称为 `MineKUmusic`，客户端内显示为 `MineKU Music`。需要替换原 DangoMusic，不要同时安装两个相同 mod ID 的版本。
+Minecraft 26.1.2 / 26.2 / 26.3 / 26.4 的 Fabric / NeoForge 客户端与 Paper / Folia / Velocity 插件。所有组件使用 Java 25。项目、插件和发行文件名称为 `MineKUmusic`，客户端内显示为 `MineKU Music`。需要替换原 DangoMusic，不要同时安装两个相同 mod ID 的版本。
 
 本版本由 **小乐** 开发，基于 [Sorihiko / DangoMusic](https://github.com/Sorihiko/DangoMusic) 修改，服务端队列、点歌与代理接入参考 [Coloryr / AllMusic](https://github.com/Coloryr/AllMusic)。原有界面的 MuoniumPlayer 设计署名与第三方许可证也予以保留，详见 [CREDITS.md](CREDITS.md) 和客户端“设置 → 关于”。
 
-1.8.1 服务器插件使用 Paper 提供的 Bukkit 与调度器 API；同一个服务器 JAR 可用于 Paper / Folia 26.1.2 / 26.2 / 26.3。发行构建使用最低支持版本的 Folia API `26.1.2.build.8-stable` 和 Velocity API `4.3.0`。客户端依赖如下，Fabric 还需要安装相应的 Fabric API：
+1.8.2 服务器插件使用 Paper 提供的 Bukkit 与调度器 API；同一个服务器 JAR 支持 Paper 26.1.2 / 26.2 / 26.3 / 26.4，以及 Folia 26.1.2 / 26.2 / 26.3。Paper 26.4 API 编译和服务端检查已通过，尚未在真实 26.4 服务器上运行验证；Folia 26.4 暂无可用 API 构建，因此不宣称支持。发行构建使用最低支持版本的 Folia API `26.1.2.build.8-stable` 和 Velocity API `4.3.0`。客户端依赖如下，Fabric 还需要安装相应的 Fabric API：
 
 | Minecraft | Fabric Loader | Fabric API | NeoForge |
 | --- | --- | --- | --- |
 | 26.1.2 | `0.19.5` | `0.155.3+26.1.2` | `26.1.2.124` |
 | 26.2 | `0.19.5` | `0.161.0+26.2` | `26.2.0.93` |
 | 26.3 | `0.19.5` | `0.164.0+26.3` | `26.3.0.95` |
+| 26.4 | `0.20.1` | `0.169.3+26.4` | `26.4.0.19-beta` |
 
-六个客户端 JAR 分别对应版本和加载器，不能互换。26.1.2 使用 OpenGL；26.2 / 26.3 从 1.7.1 起接入上游 Vulkan 离屏绘制；OpenGL 环境创建失败时保留音频并提示切换图形接口。Vulkan 下 3D 歌词覆盖手部画面。
+八个客户端 JAR 分别对应版本和加载器，不能互换。26.1.2 使用 OpenGL；26.2 / 26.3 已接入上游 Vulkan 离屏绘制；OpenGL 环境创建失败时保留音频并提示切换图形接口。Vulkan 下 3D 歌词覆盖手部画面。26.4 客户端适配已编译验证，尚未进行游戏内测试。
 
 26.1.2 客户端 JAR 也可用于 26.1 / 26.1.1；独立 Paper / Folia 插件仍从 26.1.2 起支持。
 
@@ -20,20 +21,20 @@ Minecraft 26.1.2 / 26.2 / 26.3 的 Fabric / NeoForge 客户端与 Paper / Folia 
 
 ### 独立 Paper / Folia
 
-1. 将 `MineKUmusic-server-1.8.1.jar` 放入 Paper 或 Folia 26.1.2 / 26.2 / 26.3 的 `plugins` 目录。
+1. 将 `MineKUmusic-server-1.8.2.jar` 放入 Paper 26.1.2 / 26.2 / 26.3 / 26.4，或 Folia 26.1.2 / 26.2 / 26.3 的 `plugins` 目录。
 2. 全新安装首次启动后，在 `plugins/MineKUmusic/config.properties` 调整频道名称和点歌规则，使用 `/minekumusic reload` 生效。升级安装按下文说明读取旧目录。
-3. 玩家安装与游戏版本一致的 26.1.2 / 26.2 / 26.3 Fabric 或 NeoForge 客户端，在播放器左侧打开“全服音乐”，自行加入频道。
+3. 玩家安装与游戏版本一致的 26.1.2 / 26.2 / 26.3 / 26.4 Fabric 或 NeoForge 客户端，在播放器左侧打开“全服音乐”，自行加入频道。
 
 ### Velocity 群组服
 
-1. 将 `MineKUmusic-server-1.8.1-velocity.jar` 放入 Velocity 4.3.0 的 `plugins` 目录。
+1. 将 `MineKUmusic-server-1.8.2-velocity.jar` 放入 Velocity 4.3.0 的 `plugins` 目录。
 2. 使用代理生成的插件数据目录中的 `config.properties` 配置全服频道。
-3. 免费模式下后端不用安装音乐插件。开启收费时，后端安装 `MineKUmusic-server-1.8.1.jar` 并设为经济桥接模式，步骤见下文。不要同时部署独立 Paper / Folia 音乐实例；队列、权限和播放时间全部由代理管理。
+3. 免费模式下后端不用安装音乐插件。开启收费时，后端安装 `MineKUmusic-server-1.8.2.jar` 并设为经济桥接模式，步骤见下文。不要同时部署独立 Paper / Folia 音乐实例；队列、权限和播放时间全部由代理管理。
 4. 保持客户端到同一代理的连接即可跨后端续播。切换到另一个代理地址属于重新连接。
 
 不需要额外开放音乐插件端口，不依赖 Firebase、Redis 或 AllMusic。玩家没有安装 MineKU Music 也可以正常进入服务器，但无法收听频道。
 
-26.1.2 / 26.2 / 26.3 客户端沿用相同的频道协议与代理队列。Minecraft 客户端能否进入各后端，仍取决于游戏、代理及其他协议兼容组件；本插件不提供 Minecraft 跨版本协议转换。
+26.1.2 / 26.2 / 26.3 / 26.4 客户端沿用相同的频道协议与代理队列。Minecraft 客户端能否进入各后端，仍取决于游戏、代理及其他协议兼容组件；本插件不提供 Minecraft 跨版本协议转换。
 
 ### 从旧版升级
 
@@ -336,13 +337,14 @@ payment.paid=<success>点歌成功，已支付 {amount} {currency}。</success>
 .\gradlew.bat :26.1.2-fabric:build :26.1.2-neoforge:build
 .\gradlew.bat :26.2-fabric:build :26.2-neoforge:build
 .\gradlew.bat :26.3-fabric:build :26.3-neoforge:build
+.\gradlew.bat :26.4-fabric:build :26.4-neoforge:build
 .\gradlew.bat -p ..\common :sources:test :core:test
 .\gradlew.bat -p ..\server build
 ```
 
 客户端产物位于 `modern26/versions/<游戏版本>-<加载器>/build/libs`，插件产物位于 `server/build/libs`。不要分发名称带 `dev` 的客户端中间产物。
 
-发行插件默认以 Folia `26.1.2.build.8-stable` API 编译。可用 `.\gradlew.bat -p ..\server :folia:check '-PfoliaApiVersion=26.2.build.7-beta'` 检查 26.2 API，并将参数换为 `26.3.build.5-alpha` 检查 26.3 API；最终重新执行默认的服务端 `build`。
+发行插件默认以 Folia `26.1.2.build.8-stable` API 编译。可用 `.\gradlew.bat -p ..\server :folia:check '-PfoliaApiVersion=26.3.build.30-stable'` 检查 Folia 26.3 API，或使用 `.\gradlew.bat -p ..\server :folia:check '-PserverApiCoordinate=io.papermc.paper:paper-api' '-PserverApiVersion=26.4.build.+'` 检查 Paper 26.4 API。API 编译和检查不能替代真实服务器上的运行测试。
 
 自动化测试使用明确标注的合成曲目和模拟连接，覆盖队列规则、完整歌词分片、多客户端自愿订阅、重复请求、重新握手及重启恢复；新增覆盖 15% 取整边界、成员变动、重复投票、聊天通知接收范围和旧投票失效。客户端测试覆盖首次不自动加入、退出恢复队列、个人播放确认、播放控制路由和投票携带当前播放实例。
 

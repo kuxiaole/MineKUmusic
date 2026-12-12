@@ -68,6 +68,7 @@ public class ClientCompatibilityTest {
         String hud = "26.1.2".equals(System.getProperty("minekumusic.test.minecraft")) ? "Gui" : "Hud";
         Map<String, String> targets = Map.of(
                 hud + "Mixin", "net/minecraft/client/gui/" + hud,
+                "ScreenMixin", "net/minecraft/client/gui/screens/Screen",
                 "LivingEntityRendererMixin", "net/minecraft/client/renderer/entity/LivingEntityRenderer");
         for (var entry : targets.entrySet()) {
             ClassNode mixin = bytecode("me/sorihiko/dango/" + loader + "/mixin/" + entry.getKey());

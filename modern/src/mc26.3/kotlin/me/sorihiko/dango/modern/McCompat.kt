@@ -88,6 +88,10 @@ internal object GlCache {
  * - 显卡接口可以选 Vulkan；通过离屏 OpenGL 绘制并回传贴图，创建失败时保留音频播放。
  */
 internal object McCompat {
+    fun mouseX(): Double = Minecraft.getInstance().mouseHandler.xpos()
+    fun mouseY(): Double = Minecraft.getInstance().mouseHandler.ypos()
+    fun soundKey(state: net.minecraft.world.level.block.state.BlockState): String = soundTypeKey(state.soundType)
+
     /** 游戏（包括其他模组）已经加载完 */
     fun gameLoaded(mc: Minecraft): Boolean = mc.isGameLoadFinished
 

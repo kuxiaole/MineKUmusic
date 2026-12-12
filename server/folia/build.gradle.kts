@@ -1,10 +1,14 @@
 repositories { maven("https://jitpack.io") }
 // Build releases against the oldest supported API; override for newer-version compatibility checks.
-val foliaApiVersion = providers.gradleProperty("foliaApiVersion").orElse("26.1.2.build.8-stable").get()
+val serverApiCoordinate = providers.gradleProperty("serverApiCoordinate").orElse("dev.folia:folia-api").get()
+val serverApiVersion = providers.gradleProperty("serverApiVersion")
+    .orElse(providers.gradleProperty("foliaApiVersion"))
+    .orElse("26.1.2.build.8-stable")
+    .get()
 dependencies {
-    compileOnly("dev.folia:folia-api:$foliaApiVersion")
+    compileOnly("$serverApiCoordinate:$serverApiVersion")
     compileOnly("com.github.MilkBowl:VaultAPI:1.7") { isTransitive = false }
-    testImplementation("dev.folia:folia-api:$foliaApiVersion")
+    testImplementation("$serverApiCoordinate:$serverApiVersion")
     testImplementation("com.github.MilkBowl:VaultAPI:1.7") { isTransitive = false }
 }
 tasks.processResources {

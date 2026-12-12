@@ -16,7 +16,7 @@ import java.util.Properties
  *   versions/<名字>/       版本专用 Mixin 和 mod 信息文件
  */
 plugins {
-    id("net.fabricmc.fabric-loom") version "1.18-SNAPSHOT" apply false
+    id("net.fabricmc.fabric-loom") version "1.19.7" apply false
     id("net.neoforged.moddev") version "2.0.148" apply false
     kotlin("jvm") version "2.3.21" apply false
     id("com.gradleup.shadow") version "9.2.2" apply false

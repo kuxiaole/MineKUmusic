@@ -71,6 +71,10 @@ internal object GlCache {
  * 这里把这些差别补齐，让共用代码照旧直接用 OpenGL 画。
  */
 internal object McCompat {
+    fun mouseX(): Double = Minecraft.getInstance().mouseHandler.xpos()
+    fun mouseY(): Double = Minecraft.getInstance().mouseHandler.ypos()
+    fun soundKey(state: net.minecraft.world.level.block.state.BlockState): String = soundTypeKey(state.soundType)
+
     /** 游戏（包括其他模组）已经加载完：加载画面已经消失 */
     fun gameLoaded(mc: Minecraft): Boolean = mc.overlay == null
 
