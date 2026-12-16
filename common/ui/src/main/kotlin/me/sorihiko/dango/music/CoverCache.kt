@@ -254,6 +254,25 @@ object CoverCache {
     fun trackRoundedLarge(t: NeteaseTrack, ratio: Float) =
         roundedLarge("t:${t.key}", t.coverUrl, ratio) ?: trackRounded(t, ratio)
 
+    /** 两种尺寸共用封面缓存的后台绘制、上传和淘汰流程。 */
+    internal fun channelCover(disc: Boolean = false): Texture? {
+        val key = if (disc) "channel#r50" else "${LARGE_PREFIX}channel#r6"
+        textures[key]?.let { lastUsed[key] = now; return it }
+        if (failedAt[key]?.let { now - it < RETRY_MS } == true) return null
+        if (!claim(key)) return null
+        schedule(key) {
+            try {
+                ready.add(key to ChannelArtwork.render(disc))
+                failedAt.remove(key)
+            } catch (e: Exception) {
+                failedAt[key] = System.currentTimeMillis()
+                requested.remove(key)
+                DangoLogger.warn("Channel artwork unavailable: {}", e.toString())
+            }
+        }
+        return null
+    }
+
     /** 大尺寸显示的歌单封面：高清版好了用高清版，否则先用小图 */
     fun playlistRoundedLarge(p: NeteasePlaylist, ratio: Float) =
         roundedLarge("p:${p.id}", p.coverUrl, ratio) ?: playlistRounded(p, ratio)

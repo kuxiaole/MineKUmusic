@@ -52,7 +52,7 @@ import kotlin.math.min
  * 具体的东西在 musicui 包里：
  *   [TopBar] 顶栏 · [PlaylistRail] "歌单"页左边的歌单列表 · [PlayerBar] 胶囊播放条 · [NowPlaying] 正在播放页
  *   [HomePage] 主页 · [LoginDialog] 扫码登录 · [GridPage] 推荐 / 排行榜歌单墙 · [TracksPage] 歌单 / 搜索 / 队列
- *   [PartyPage] 一起听 · [SettingsPage] 设置 · [Library] 从当前音源读来的数据
+ *   [PartyPage] 全服音乐 · [SettingsPage] 设置 · [Library] 从当前音源读来的数据
  *   [ScreenState] 关掉再打开还保留的界面状态 · [Ui] 绘制工具 · [Accent] 跟着封面变的强调色
  *
  * 菜单字体（Inter）只有拉丁字符，所以中文（歌名、歌手、提示）和图标符号用平滑字体画。
@@ -768,7 +768,7 @@ class MusicScreen(
                 val c = Library.charts ?: emptyList()
                 grid.draw(body, I18n.text("Charts"), I18n.format("%d charts", c.size), c, Library.chartsLoading)
             }
-            Page.PARTY -> ui.itemAnim(0) { party.draw(LayoutBounds(body.x, body.y, body.width, body.height - ui.bottomInset)) }
+            Page.PARTY -> party.draw(LayoutBounds(body.x, body.y, body.width, body.height - ui.bottomInset))
             Page.SETTINGS -> settings.draw(body)
             Page.ARTIST -> artistPage.draw(body)
             else -> if (s.page == Page.PLAYLIST && s.libraryMode) {

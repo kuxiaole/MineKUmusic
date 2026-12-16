@@ -66,6 +66,109 @@ class MusicServerTest {
         while (!condition.getAsBoolean() && System.nanoTime() < deadline) Thread.sleep(10);
         assertTrue(condition.getAsBoolean(), "Expected music event was not received");
     }
+    @Test void historyAndQueuePagesAreOnDemandAndDoNotExposeTransactions() throws Exception {
+        var engine = new QueueEngine(System::nanoTime, 100, 100, 0);
+        engine.subscribe("id");
+        for (int i = 1; i <= 45; i++) {
+            engine.addAccepted("payment-" + i, "sensitive-uuid", "Alice", provider().resolve(i).track());
+            if (i <= 23) { engine.selectNext(); engine.ready(); engine.skip(); }
+        }
+        engine.selectNext(); engine.pause(true);
+        Files.writeString(directory.resolve("queue.json"), engine.save().toString());
+        Wire wire = new Wire(); var listener = peer("Listener");
+        try (MusicServer server = server(wire)) {
+            send(server, listener, "hello");
+            await(() -> !wire.of(listener.id(), "snapshot").isEmpty());
+            assertTrue(wire.last(listener.id(), "welcome").get("history").getAsBoolean());
+            assertFalse(wire.last(listener.id(), "snapshot").has("history"));
+            assertTrue(wire.of(listener.id(), "historyPage").isEmpty());
+            JsonObject page = new JsonObject(); page.addProperty("page", 1);
+            send(server, listener, "history", "history-2", page);
+            send(server, listener, "queue", "queue-2", page);
+            await(() -> !wire.of(listener.id(), "queuePage").isEmpty());
+            var history = wire.last(listener.id(), "historyPage");
+            assertEquals(23, history.get("total").getAsInt());
+            assertEquals(3, history.getAsJsonArray("entries").size());
+            assertEquals(3, history.getAsJsonArray("entries").get(0).getAsJsonObject().getAsJsonObject("track").get("id").getAsInt());
+            assertFalse(history.toString().contains("payment-")); assertFalse(history.toString().contains("sensitive-uuid"));
+            assertEquals(3600000L, wire.last(listener.id(), "queuePage").get("beforePageMs").getAsLong());
+            server.command(listener, new String[]{"queue", "2"});
+            server.command(listener, new String[]{"history", "3"});
+            await(() -> wire.chat.stream().anyMatch(line -> line.text.contains("重新点歌")));
+            assertTrue(wire.chat.stream().anyMatch(line -> line.text.contains("恢复后约等 1:03:00")));
+            assertTrue(wire.errors.isEmpty(), wire.errors.toString());
+        }
+    }
+    @Test void diagnosticsRequireAdminAndReportRealSamplesWithoutAudioOrIdentifiers() throws Exception {
+        Wire wire = new Wire(); var listener = peer("Listener");
+        try (MusicServer server = server(wire)) {
+            server.command(listener, new String[]{"diagnose"});
+            await(() -> wire.chat.stream().anyMatch(line -> line.text.contains("没有权限")));
+            send(server, listener, "hello"); send(server, listener, "subscribe");
+            var song = new JsonObject(); song.addProperty("songId", 42);
+            send(server, listener, "request", "test", song);
+            await(() -> !wire.of(listener.id(), "audio").isEmpty());
+            server.command(MusicServer.console(), new String[]{"diagnose"}, MusicCommands.Mode.VELOCITY);
+            await(() -> wire.chat.stream().anyMatch(line -> line.text.contains("QQ 音乐")));
+            String output = wire.chat.stream().filter(line -> line.player.equals(MusicServer.console().id())).map(Wire.Chat::text).toList().toString();
+            assertTrue(output.contains("最近解析成功")); assertTrue(output.contains("暂无耗时数据"));
+            assertTrue(output.contains("1 人收听")); assertTrue(output.contains("无未决交易"));
+            assertFalse(output.contains("example.invalid")); assertFalse(output.contains(listener.id().toString()));
+            assertFalse(wire.chat.stream().anyMatch(line -> line.player.equals(listener.id()) && line.text.contains("诊断")));
+            assertTrue(wire.errors.isEmpty(), wire.errors.toString());
+        }
+    }
+    @Test void idlePlaylistOnlyRunsWithListenersAndCanBeDisabledLive() throws Exception {
+        Path file = directory.resolve("config.properties");
+        Files.writeString(file, "server-id=idle\nidle-playlist=netease:71,netease:72\nidle-delay-seconds=0\n");
+        Wire wire = new Wire(); var listener = peer("Listener");
+        try (MusicServer server = track(new MusicServer(directory, ServerConfig.load(directory), provider(), wire))) {
+            send(server, listener, "hello");
+            await(() -> !wire.of(listener.id(), "snapshot").isEmpty());
+            assertTrue(wire.last(listener.id(), "snapshot").get("current").isJsonNull());
+            send(server, listener, "subscribe");
+            await(() -> !wire.of(listener.id(), "audio").isEmpty());
+            assertTrue(wire.last(listener.id(), "audio").get("automatic").getAsBoolean());
+            assertEquals(71, wire.last(listener.id(), "audio").getAsJsonObject("current").getAsJsonObject("track").get("id").getAsInt());
+            server.command(MusicServer.console(), new String[]{"skip"});
+            await(() -> wire.of(listener.id(), "audio").size() == 2);
+            assertEquals(72, wire.last(listener.id(), "audio").getAsJsonObject("current").getAsJsonObject("track").get("id").getAsInt());
+            send(server, listener, "unsubscribe");
+            await(() -> wire.last(listener.id(), "snapshot").get("historySize").getAsInt() == 2);
+            assertTrue(wire.last(listener.id(), "snapshot").get("current").isJsonNull());
+            send(server, listener, "subscribe");
+            await(() -> wire.of(listener.id(), "audio").size() == 3);
+            Files.writeString(file, "server-id=idle\nidle-playlist=\n");
+            server.command(MusicServer.console(), new String[]{"reload"});
+            await(() -> wire.last(listener.id(), "snapshot").get("historySize").getAsInt() == 3);
+            assertTrue(wire.last(listener.id(), "snapshot").get("current").isJsonNull());
+            assertTrue(wire.announcements.isEmpty()); assertTrue(wire.errors.isEmpty(), wire.errors.toString());
+        }
+    }
+    @Test void slowAutoplayCannotReplaceAPlayerRequest() throws Exception {
+        Files.writeString(directory.resolve("config.properties"), "idle-playlist=netease:71\nidle-delay-seconds=0\n");
+        Wire wire = new Wire(); var listener = peer("Listener");
+        CountDownLatch started = new CountDownLatch(1), release = new CountDownLatch(1);
+        MusicProvider slow = new MusicProvider() {
+            @Override public Search search(String query, int page, int size) { return new Search(List.of(), false); }
+            @Override public Audio resolve(long id) throws Exception {
+                if (id == 71) { started.countDown(); assertTrue(release.await(5, TimeUnit.SECONDS)); }
+                return provider().resolve(id);
+            }
+        };
+        try (MusicServer server = track(new MusicServer(directory, ServerConfig.load(directory), slow, wire))) {
+            send(server, listener, "hello"); send(server, listener, "subscribe");
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            var song = new JsonObject(); song.addProperty("songId", 99);
+            send(server, listener, "request", "priority", song);
+            await(() -> !wire.of(listener.id(), "audio").isEmpty());
+            release.countDown();
+            await(() -> wire.of(listener.id(), "snapshot").stream().filter(m -> m.getAsJsonObject("body").get("ready").getAsBoolean()).count() >= 2);
+            assertEquals(1, wire.of(listener.id(), "audio").size());
+            assertEquals(99, wire.last(listener.id(), "snapshot").getAsJsonObject("current").getAsJsonObject("track").get("id").getAsInt());
+            assertTrue(wire.errors.isEmpty(), wire.errors.toString());
+        } finally { release.countDown(); }
+    }
     @Test void successfulRequestsAnnounceOnceWithoutSubscribingObservers() throws Exception {
         Wire wire = new Wire(); var requester = peer("Synthetic requester"); var observer = peer("Synthetic observer");
         try (MusicServer server = server(wire)) {
@@ -244,6 +347,49 @@ class MusicServerTest {
             assertTrue(wire.errors.isEmpty());
         }
     }
+    @Test void prefetchRetriesTwiceWithBackoffAndResetsForTheNextEntry() {
+        var retry = new MusicServer.PrefetchRetry();
+        long second = TimeUnit.SECONDS.toNanos(1);
+        assertTrue(retry.ready("one", 0));
+        retry.failed(0);
+        assertFalse(retry.ready("one", 3 * second - 1));
+        assertTrue(retry.ready("one", 3 * second));
+        retry.failed(3 * second);
+        assertFalse(retry.ready("one", 9 * second - 1));
+        assertTrue(retry.ready("one", 9 * second));
+        retry.failed(9 * second);
+        assertFalse(retry.ready("one", 60 * second));
+        assertTrue(retry.ready("two", 60 * second));
+    }
+    @Test void saturatedSearchPoolStillAllowsPlaybackAndRejectsExcessSearches() throws Exception {
+        var wire = new Wire(); var player = peer("Listener");
+        var started = new CountDownLatch(2); var release = new CountDownLatch(1);
+        var slow = new MusicProvider() {
+            @Override public Search search(String query, int page, int size) throws Exception {
+                started.countDown();
+                if (!release.await(10, TimeUnit.SECONDS)) throw new TimeoutException();
+                return new Search(List.of(), false);
+            }
+            @Override public Audio resolve(long id) throws Exception { return provider().resolve(id); }
+        };
+        try (var server = track(new MusicServer(directory, new ServerConfig("test", "Fixture", 3, 100, 0, 10), slow, wire))) {
+            var query = new JsonObject(); query.addProperty("query", "slow");
+            for (int i = 0; i < 17; i++) {
+                var searcher = peer("Searcher " + i);
+                send(server, searcher, "hello");
+                for (int j = 0; j < 4; j++) send(server, searcher, "search", "search-" + j, query);
+            }
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            send(server, player, "hello"); send(server, player, "subscribe");
+            send(server, player, "search", "overflow", query);
+            var song = new JsonObject(); song.addProperty("songId", 101);
+            send(server, player, "request", "play", song);
+            await(() -> !wire.of(player.id(), "audio").isEmpty());
+            assertTrue(wire.of(player.id(), "result").stream().anyMatch(m -> m.get("requestId").getAsString().equals("overflow")
+                    && !m.getAsJsonObject("body").get("ok").getAsBoolean()));
+            assertTrue(wire.errors.isEmpty());
+        } finally { release.countDown(); }
+    }
     @Test void nextTrackIsResolvedAndSentBeforeTheCurrentSongEnds() throws Exception {
         Wire wire = new Wire(); var listener = peer("Prefetch listener"); var observer = peer("Prefetch observer");
         Map<Long, java.util.concurrent.atomic.AtomicInteger> resolutions = new ConcurrentHashMap<>();
@@ -416,6 +562,101 @@ class MusicServerTest {
         }
         server.termination().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertEquals(marker, Files.getLastModifiedTime(file));
+    }
+    @Test void disconnectsWithoutSubscriptionsDoNotBroadcastAndCompactPingsKeepAccounts() throws Exception {
+        var wire = new Wire(); var listener = peer("Listener"); var observer = peer("Observer");
+        try (var server = track(new MusicServer(directory, new ServerConfig("test", "Fixture", 3, 100, 0, 10), provider(), wire))) {
+            JsonObject hello = new JsonObject();
+            hello.addProperty("accountSharing", true); hello.addProperty("compactSnapshots", true);
+            send(server, listener, "hello", "start", hello);
+            send(server, observer, "hello");
+            await(() -> wire.of(listener.id(), "snapshot").stream().anyMatch(m -> {
+                var rows = m.getAsJsonObject("body").getAsJsonArray("accounts");
+                return rows != null && rows.size() == 2 && rows.asList().stream()
+                        .noneMatch(row -> row.getAsJsonObject().get("state").getAsString().equals("checking"));
+            }));
+            int before = wire.of(listener.id(), "snapshot").size();
+            for (int i = 0; i < 20; i++) server.disconnect(UUID.randomUUID());
+            server.disconnect(observer.id());
+            send(server, listener, "ping", "barrier", new JsonObject());
+            await(() -> wire.of(listener.id(), "snapshot").stream().anyMatch(m -> m.get("requestId").getAsString().equals("barrier")));
+            assertEquals(before + 1, wire.of(listener.id(), "snapshot").size());
+            assertFalse(wire.last(listener.id(), "snapshot").has("accounts"));
+        }
+    }
+    @Test void legacyClientsStillReceiveFullAccountsOnEveryPing() throws Exception {
+        var wire = new Wire(); var player = peer("Legacy");
+        try (var server = server(wire)) {
+            JsonObject hello = new JsonObject(); hello.addProperty("accountSharing", true);
+            send(server, player, "hello", "start", hello);
+            send(server, player, "ping", "first", new JsonObject());
+            send(server, player, "ping", "second", new JsonObject());
+            await(() -> wire.of(player.id(), "snapshot").stream().anyMatch(m -> m.get("requestId").getAsString().equals("second")));
+            assertTrue(wire.of(player.id(), "snapshot").stream().allMatch(m -> m.getAsJsonObject("body").has("accounts")));
+        }
+    }
+    @Test void backupsKeepThreeStructuralVersionsAndSkipFrequentProgressWrites() throws Exception {
+        var wire = new Wire(); var store = new QueueStore(directory, wire);
+        for (int i = 1; i <= 4; i++) store.write("{\"queue\":[],\"positionMs\":" + i + "}", true);
+        store.write("{\"queue\":[],\"positionMs\":5}", false);
+        for (int i = 1; i <= 3; i++) {
+            String saved = Files.readString(directory.resolve("queue.json.bak." + i));
+            assertEquals(5 - i, JsonParser.parseString(saved).getAsJsonObject().get("positionMs").getAsInt());
+        }
+        assertFalse(Files.exists(directory.resolve("queue.json.bak.4")));
+        Files.createDirectory(directory.resolve("queue.json.bak.next.tmp"));
+        store.write("{\"queue\":[]}", true);
+        assertEquals("{\"queue\":[]}", Files.readString(directory.resolve("queue.json")));
+        assertEquals(1, wire.errors.size());
+    }
+    @Test void brokenQueuePreservesOriginalAndRecoversTheNewestValidBackupWithoutCharging() throws Exception {
+        var wire = new Wire(); var player = peer("Player");
+        Path file = directory.resolve("queue.json");
+        String damaged = "{\"queue\":[],\"pendingPurchase\":{\"payment\":";
+        Files.writeString(file, damaged);
+        Files.writeString(directory.resolve("queue.json.bak.1"), "{\"queue\":[{}]}");
+        var saved = new QueueEngine(System::nanoTime, 3, 100, 0);
+        saved.subscribe("a"); saved.add("a", "A", provider().resolve(101).track());
+        var backup = saved.save();
+        var payment = new EconomyService.Payment(UUID.randomUUID().toString(), player.id(), player.name(),
+                java.math.BigDecimal.TEN, "local", System.currentTimeMillis());
+        var pending = new MusicServer.Purchase(payment, provider().resolve(102).track(), "old-payment", "KU");
+        backup.add("pendingPurchase", MusicProtocol.GSON.toJsonTree(pending));
+        Files.writeString(directory.resolve("queue.json.bak.2"), backup.toString());
+        Files.writeString(directory.resolve("queue.recovery.json"), "broken recovery");
+        var attempts = new java.util.concurrent.atomic.AtomicInteger();
+        var config = new ServerConfig("test", "Fixture", 3, 100, 0, 10, true, java.math.BigDecimal.TEN, "KU", false, "");
+        try (var server = track(new MusicServer(directory, config, provider(), wire, ignored -> {
+            attempts.incrementAndGet(); return CompletableFuture.completedFuture(EconomyService.Result.paid());
+        }))) {
+            send(server, player, "hello"); send(server, player, "subscribe");
+            await(() -> !wire.of(player.id(), "audio").isEmpty());
+            assertEquals(101, wire.last(player.id(), "audio").getAsJsonObject("current").getAsJsonObject("track").get("id").getAsLong());
+            JsonObject song = new JsonObject(); song.addProperty("songId", 102);
+            send(server, player, "quoteRequest", "check", song);
+            await(() -> wire.of(player.id(), "result").stream().anyMatch(m -> m.get("requestId").getAsString().equals("check")));
+            assertTrue(wire.of(player.id(), "requestQuote").isEmpty());
+            assertTrue(wire.last(player.id(), "result").get("message").getAsString().contains("recovery"));
+            assertFalse(wire.errors.isEmpty());
+            server.close(); server.termination().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        }
+        assertEquals(damaged, Files.readString(file));
+        assertEquals(0, attempts.get());
+        var recovered = JsonParser.parseString(Files.readString(directory.resolve("queue.recovery.json"))).getAsJsonObject();
+        assertTrue(recovered.get("pendingPurchase").isJsonNull());
+        try (var files = Files.newDirectoryStream(directory, "queue.recovery.json.corrupt-*")) {
+            assertEquals("broken recovery", Files.readString(files.iterator().next()));
+        }
+    }
+    @Test void noValidBackupNeverOverwritesBrokenQueueEvenOnShutdown() throws Exception {
+        var file = directory.resolve("queue.json");
+        String original = "{\"queue\":[],\"pendingPurchase\":{}}";
+        Files.writeString(file, original);
+        Wire wire = new Wire();
+        var server = server(wire);
+        server.close(); server.termination().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        assertEquals(original, Files.readString(file));
+        assertFalse(wire.errors.isEmpty());
     }
     @Test void searchIsPagedAndShutdownPersistsCurrentSong() throws Exception {
         Wire wire = new Wire(); var a = peer("A");

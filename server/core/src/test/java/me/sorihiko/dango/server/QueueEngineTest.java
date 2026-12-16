@@ -1,6 +1,7 @@
 package me.sorihiko.dango.server;
 
 import me.sorihiko.dango.protocol.MusicProtocol.Track;
+import static me.sorihiko.dango.protocol.MusicProtocol.formatWait;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
@@ -10,6 +11,57 @@ class QueueEngineTest {
     private final AtomicLong clock = new AtomicLong();
     private QueueEngine engine(int limit, int cooldown) { return new QueueEngine(clock::get, limit, 100, cooldown); }
     private Track song(long id) { return new Track(id, "Synthetic track " + id, List.of("Test artist"), 180000, ""); }
+    @Test void historyOnlyContainsTracksThatStartedAndSurvivesRestartsOnce() {
+        QueueEngine e = engine(3, 0); e.subscribe("a");
+        e.add("a", "A", song(1)); e.selectNext(); e.skip();
+        e.pause(true); e.add("a", "A", song(2)); e.selectNext(); e.ready(); e.clear();
+        assertTrue(e.history().isEmpty());
+        e.add("a", "A", song(3)); e.selectNext(); e.ready(); e.pause(false);
+        e.add("a", "A", song(4));
+        var saved = e.save();
+        e.restore(saved); e.ready(); e.clear(); e.skip();
+        assertEquals(1, e.history().size());
+        assertEquals(3, e.history().getFirst().track.id);
+        assertEquals(saved.get("startedAt").getAsLong(), e.history().getFirst().playedAt);
+        assertFalse(e.state().has("history"));
+        var legacy = e.save();
+        legacy.remove("history"); legacy.remove("historySize"); legacy.remove("startedAt");
+        e.restore(legacy); assertTrue(e.history().isEmpty());
+    }
+    @Test void historyIsBoundedNewestFirstAndValidatedBeforeRestore() {
+        QueueEngine e = engine(3, 0); e.subscribe("a");
+        for (int i = 1; i <= 53; i++) { e.add("a", "A", song(i)); e.selectNext(); e.ready(); e.skip(); }
+        e.restore(e.save());
+        assertEquals(50, e.history().size()); assertEquals(53, e.history().getFirst().track.id);
+        assertEquals(4, e.history().getLast().track.id);
+        var damaged = e.save();
+        damaged.getAsJsonArray("history").get(0).getAsJsonObject().addProperty("playedAt", -1);
+        assertThrows(IllegalArgumentException.class, () -> e.restore(damaged));
+        assertEquals(53, e.history().getFirst().track.id);
+    }
+    @Test void waitIncludesPreviousPagesAndCurrentRemainderAndFreezesWhenPaused() {
+        QueueEngine e = engine(30, 0); e.subscribe("a");
+        e.add("a", "A", song(1)); e.selectNext(); e.ready();
+        for (int i = 2; i <= 22; i++) e.add("a", "A", song(i));
+        clock.set(12_000_000_000L);
+        assertEquals(3_600_000, e.beforePageMs(20));
+        assertEquals(3_768_000, e.waitMs(20));
+        assertEquals("1:02:48", formatWait(e.waitMs(20)));
+        assertEquals("2:48", formatWait(e.waitMs(0)));
+        e.pause(true); clock.set(80_000_000_000L); assertEquals(3_768_000, e.waitMs(20));
+        e.remove("a", e.queue().getFirst().entryId, false); assertEquals(3_588_000, e.waitMs(19));
+    }
+    @Test void automaticTrackYieldsOnlyToAcceptedRequestsAndNeverResumesWithoutListeners() {
+        QueueEngine e = engine(1, 30); e.subscribe("a");
+        e.playAutomatic(song(1), "Auto");
+        e.validateRequest("a", 2); assertTrue(e.automatic());
+        QueueEngine restarted = engine(1, 30); restarted.restore(e.save());
+        assertNull(restarted.current()); assertTrue(restarted.history().getFirst().automatic);
+        e.addAccepted("payment", "a", "A", song(2)); assertFalse(e.automatic());
+        assertEquals(2, e.selectNext().track.id); assertEquals(1, e.history().size());
+        assertTrue(e.history().getFirst().automatic); assertEquals("Auto", e.history().getFirst().requesterName);
+        assertThrows(QueueEngine.RuleException.class, () -> e.validateRequest("a", 3));
+    }
     @Test void queueRevisionTracksOnlyChangesToPendingSongs() {
         QueueEngine e = engine(3, 0);
         e.subscribe("a"); assertEquals(0, e.queueRevision());

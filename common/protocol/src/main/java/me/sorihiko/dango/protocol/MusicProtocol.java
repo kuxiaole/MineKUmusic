@@ -51,6 +51,12 @@ public final class MusicProtocol {
     public static void songFields(JsonObject body, SongRef song) {
         body.addProperty("source", song.source); body.addProperty("nativeId", song.nativeId); body.addProperty("songId", song.legacyId());
     }
+    public static String formatWait(long ms) {
+        long seconds = Math.max(0, ms / 1000);
+        return (seconds >= 3600 ? seconds / 3600 + ":" + twoDigits(seconds / 60 % 60) : Long.toString(seconds / 60))
+                + ":" + twoDigits(seconds % 60);
+    }
+    private static String twoDigits(long value) { return value < 10 ? "0" + value : Long.toString(value); }
 
     public static final class Track {
         public long id;
@@ -82,6 +88,17 @@ public final class MusicProtocol {
         public Entry(Track track, String requesterId, String requesterName) {
             this.entryId = UUID.randomUUID().toString(); this.track = track;
             this.requesterId = requesterId; this.requesterName = requesterName;
+        }
+    }
+
+    public static final class HistoryItem {
+        public Track track;
+        public String requesterName;
+        public long playedAt;
+        public boolean automatic;
+        public HistoryItem() {}
+        public HistoryItem(Track track, String requesterName, long playedAt, boolean automatic) {
+            this.track = track; this.requesterName = requesterName; this.playedAt = playedAt; this.automatic = automatic;
         }
     }
 

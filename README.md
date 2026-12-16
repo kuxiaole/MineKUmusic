@@ -17,7 +17,7 @@
 - 个人音乐可选择标准、极高、无损音质，在设置中选择默认档位，播放栏可为当前歌曲临时切换；权限或文件不足时自动降档。
 - 支持 10 段均衡器、11 个预设、0.5～2 倍速和 ±12 半音，可按歌曲记住设置。
 - Windows 可显示其他播放器正在播放的歌曲与歌词；三平台支持添加歌曲到自建歌单。
-- 全服音乐支持网易云和 QQ 音乐，提供点歌队列、投票切歌和可选点歌收费。
+- 全服音乐支持网易云和 QQ 音乐，提供队列等待时间、播放历史、重新点歌、投票切歌和可选点歌收费。
 - 支持独立 Paper / Folia 服务器和 Velocity 群组服，切服后继续收听。
 
 ## 来源与署名
@@ -33,20 +33,20 @@ DangoMusic 原有界面代码还注明排版参考 MuoniumPlayer，此项上游�
 
 | 组件 | 文件 | 安装位置 |
 | --- | --- | --- |
-| 26.4 Fabric 客户端 | `MineKUmusic-1.8.2+26.4-fabric.jar` | 26.4 客户端 `mods`，同时安装对应 Fabric API |
-| 26.4 NeoForge 客户端 | `MineKUmusic-1.8.2+26.4-neoforge.jar` | 26.4 客户端 `mods` |
-| 26.3 Fabric 客户端 | `MineKUmusic-1.8.2+26.3-fabric.jar` | 26.3 客户端 `mods`，同时安装对应 Fabric API |
-| 26.3 NeoForge 客户端 | `MineKUmusic-1.8.2+26.3-neoforge.jar` | 26.3 客户端 `mods` |
-| 26.2 Fabric 客户端 | `MineKUmusic-1.8.2+26.2-fabric.jar` | 26.2 客户端 `mods`，同时安装对应 Fabric API |
-| 26.2 NeoForge 客户端 | `MineKUmusic-1.8.2+26.2-neoforge.jar` | 26.2 客户端 `mods` |
-| 26.1.2 Fabric 客户端 | `MineKUmusic-1.8.2+26.1.2-fabric.jar` | 26.1.2 客户端 `mods`，同时安装对应 Fabric API |
-| 26.1.2 NeoForge 客户端 | `MineKUmusic-1.8.2+26.1.2-neoforge.jar` | 26.1.2 客户端 `mods` |
-| 独立 Paper / Folia 插件 / 群组服经济桥接 | `MineKUmusic-server-1.8.2.jar` | Paper 26.1.2 / 26.2 / 26.3 / 26.4，或 Folia 26.1.2 / 26.2 / 26.3 的 `plugins`；群组服收费时使用经济桥接模式 |
-| Velocity 群组服插件 | `MineKUmusic-server-1.8.2-velocity.jar` | Velocity `plugins`，统一管理全服队列 |
+| 26.4 Fabric 客户端 | `MineKUmusic-1.9.0+26.4-fabric.jar` | 26.4 客户端 `mods`，同时安装对应 Fabric API |
+| 26.4 NeoForge 客户端 | `MineKUmusic-1.9.0+26.4-neoforge.jar` | 26.4 客户端 `mods` |
+| 26.3 Fabric 客户端 | `MineKUmusic-1.9.0+26.3-fabric.jar` | 26.3 客户端 `mods`，同时安装对应 Fabric API |
+| 26.3 NeoForge 客户端 | `MineKUmusic-1.9.0+26.3-neoforge.jar` | 26.3 客户端 `mods` |
+| 26.2 Fabric 客户端 | `MineKUmusic-1.9.0+26.2-fabric.jar` | 26.2 客户端 `mods`，同时安装对应 Fabric API |
+| 26.2 NeoForge 客户端 | `MineKUmusic-1.9.0+26.2-neoforge.jar` | 26.2 客户端 `mods` |
+| 26.1.2 Fabric 客户端 | `MineKUmusic-1.9.0+26.1.2-fabric.jar` | 26.1.2 客户端 `mods`，同时安装对应 Fabric API |
+| 26.1.2 NeoForge 客户端 | `MineKUmusic-1.9.0+26.1.2-neoforge.jar` | 26.1.2 客户端 `mods` |
+| 独立 Paper / Folia 插件 / 群组服经济桥接 | `MineKUmusic-server-1.9.0.jar` | Paper 26.1.2 / 26.2 / 26.3 / 26.4，或 Folia 26.1.2 / 26.2 / 26.3 的 `plugins`，群组服收费时使用经济桥接模式 |
+| Velocity 群组服插件 | `MineKUmusic-server-1.9.0-velocity.jar` | Velocity `plugins`，统一管理全服队列 |
 
 26.1.2 客户端 JAR 同时适用于 26.1 / 26.1.1，选择对应游戏版本的加载器及 Fabric API。
 
-替换客户端和对应插件 JAR 后完整重启，保留配置、账号、队列、交易记录和 `server-id`。群组服需同时更新代理与后端插件。详细部署、账号配置与权限说明见 [SERVER-MUSIC.md](SERVER-MUSIC.md)。
+停服备份完整插件数据目录，替换客户端和对应插件 JAR 后完整重启，保留配置、账号、队列、交易记录和 `server-id`。收费服需一起保留 `payments.json` 与 `payments.jsonl`（如存在）。群组服需同时更新代理与后端插件。详细部署、账号配置与权限说明见 [SERVER-MUSIC.md](SERVER-MUSIC.md)。
 
 ## 使用
 
@@ -58,6 +58,9 @@ DangoMusic 原有界面代码还注明排版参考 MuoniumPlayer，此项上游�
 - 播放音乐时自动暂停原版背景音乐，暂停或停止播放后恢复；音乐盒和其他游戏声音照常播放。
 - 在“设置 → 播放设置”中开启环境音效；在“驾驶舱歌词”中开启侧边歌词。将自定义字体放入 `config/dangomusic/fonts` 后，可在“三维歌词”中选择。
 - 在“全服音乐”中自行加入频道，搜索点歌、查看队列、撤回自己的待播歌曲和投票切歌。
+- “全服队列”及 `/music queue` 会估算每首歌还要等多久。“播放历史”及 `/music history [页码]` 可查看最近 50 首歌，加入频道后可重新点歌并确认费用。
+- 管理员可在 `config.properties` 设置 `idle-playlist` 和 `idle-delay-seconds`，让有听众的空闲频道循环播放指定歌曲。默认关闭，玩家点歌成功后优先播放。详见 [空闲自动播放](SERVER-MUSIC.md#空闲自动播放)。
+- 管理员使用 `/music diagnose` 查看队列、存档、未决交易、两平台账号状态及最近一次音源请求耗时。群组服在 Velocity 执行。
 - “全服音乐 → 音乐账号”显示网易云、QQ 音乐账号状态。账号不可用时，玩家可扫码共享有效会员账号；贡献者享受对应平台免费点歌，并可随时撤回共享。
 - 管理员执行 `/music login netease` 或 `/music login qq`，在客户端扫码登录对应音源。搜索和扫码免费。
 - 有人成功点歌时，所有在线玩家都会收到聊天公告，可点击“加入全服音乐”或输入 `/music join` 免费收听；收到公告不会自动加入。群组服由 Velocity 统一公告。
@@ -88,6 +91,8 @@ currency-name=KU币
 独立 Paper / Folia 服需要 Vault 兼容接口及经济插件。群组服还需要在各 Paper / Folia 后端安装本项目的服务器插件，设置 `economy-bridge-only=true`，并在代理和后端填写相同的 `economy-bridge-secret`；后端经济插件需共用余额数据。币名是显示文字，不会创建新的货币账户。详见 [收费部署与交易恢复](SERVER-MUSIC.md#点歌收费)。
 
 ## 构建
+
+Windows 在仓库根目录执行 `.\build-all.bat` 可构建客户端和两种插件，运行测试，并在 `dist` 生成按版本分开的安装包、ZIP 和 SHA-256 清单。用环境变量 `DANGO_JDK21`、`DANGO_JDK25` 指定 JDK 目录。依赖已缓存时可加 `-Offline`。`-PackageOnly` 仅校验和打包已有产物，`-IncludeLegacy` 另需 JDK 8，单独输出 1.8.9 版本，不放入发行 ZIP。
 
 在 `modern26` 目录使用 Java 25：
 

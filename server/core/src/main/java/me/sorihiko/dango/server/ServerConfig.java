@@ -1,5 +1,6 @@
 package me.sorihiko.dango.server;
 
+import me.sorihiko.dango.protocol.MusicProtocol.SongRef;
 import java.io.*;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -8,7 +9,15 @@ import java.util.*;
 
 public record ServerConfig(String serverId, String channelName, int playerLimit, int queueLimit, int cooldownSeconds, int syncSeconds,
                            boolean requestFeeEnabled, BigDecimal requestFeeAmount, String currencyName,
-                           boolean economyBridgeOnly, String economyBridgeSecret) {
+                           boolean economyBridgeOnly, String economyBridgeSecret, List<SongRef> idlePlaylist, int idleDelaySeconds) {
+    public ServerConfig {
+        idlePlaylist = List.copyOf(idlePlaylist);
+    }
+    public ServerConfig(String serverId, String channelName, int playerLimit, int queueLimit, int cooldownSeconds, int syncSeconds,
+                        boolean requestFeeEnabled, BigDecimal requestFeeAmount, String currencyName, boolean economyBridgeOnly, String economyBridgeSecret) {
+        this(serverId, channelName, playerLimit, queueLimit, cooldownSeconds, syncSeconds, requestFeeEnabled, requestFeeAmount,
+                currencyName, economyBridgeOnly, economyBridgeSecret, List.of(), 30);
+    }
     public ServerConfig(String serverId, String channelName, int playerLimit, int queueLimit, int cooldownSeconds, int syncSeconds) {
         this(serverId, channelName, playerLimit, queueLimit, cooldownSeconds, syncSeconds, false, new BigDecimal("10"), "KU\u5e01", false, "");
     }
@@ -47,7 +56,8 @@ public record ServerConfig(String serverId, String channelName, int playerLimit,
         ServerConfig config = new ServerConfig(p.getProperty("server-id"), p.getProperty("channel-name"),
                 integer(p, "player-queue-limit", 1, 100), integer(p, "queue-limit", 1, 1000),
                 integer(p, "request-cooldown-seconds", 0, 3600), integer(p, "sync-seconds", 1, 10),
-                bool(p, "request-fee-enabled"), amount, currency, bool(p, "economy-bridge-only"), p.getProperty("economy-bridge-secret").strip());
+                bool(p, "request-fee-enabled"), amount, currency, bool(p, "economy-bridge-only"), p.getProperty("economy-bridge-secret").strip(),
+                playlist(p.getProperty("idle-playlist")), integer(p, "idle-delay-seconds", 0, 3600));
         if (running != null) {
             List<String> restart = new ArrayList<>();
             if (!config.serverId.equals(running.serverId)) restart.add("server-id");
@@ -68,6 +78,24 @@ public record ServerConfig(String serverId, String channelName, int playerLimit,
         }
         writeAnnotated(path, p, template);
         return config;
+    }
+    private static List<SongRef> playlist(String value) {
+        if (value.isBlank()) return List.of();
+        String[] entries = value.split(",", -1);
+        if (entries.length > 100) throw new IllegalArgumentException("idle-playlist 最多支持 100 首歌曲");
+        List<SongRef> result = new ArrayList<>();
+        for (String entry : entries) {
+            String[] parts = entry.strip().split(":", 2);
+            try {
+                if (parts.length != 2 || parts[0].isBlank()) throw new IllegalArgumentException();
+                SongRef song = new SongRef(parts[0], parts[1]);
+                if (!song.key().equals(entry.strip())) throw new IllegalArgumentException();
+                result.add(song);
+            } catch (IllegalArgumentException invalid) {
+                throw new IllegalArgumentException("idle-playlist 第 " + (result.size() + 1) + " 项应为 netease:歌曲ID 或 qq:歌曲MID");
+            }
+        }
+        return result;
     }
     static void writeAnnotated(Path path, Properties values, String template) throws IOException {
         StringWriter serialized = new StringWriter();

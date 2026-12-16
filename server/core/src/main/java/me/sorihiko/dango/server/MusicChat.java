@@ -1,6 +1,7 @@
 package me.sorihiko.dango.server;
 
 import me.sorihiko.dango.protocol.MusicProtocol.Track;
+import me.sorihiko.dango.protocol.MusicProtocol.HistoryItem;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
@@ -10,6 +11,7 @@ import java.util.*;
 /** Shared chat presentation; components are immutable and contain no platform player objects. */
 public final class MusicChat {
     public static final int SEARCH_PAGE_SIZE = 10;
+    private static final int HISTORY_PAGE_SIZE = 10;
     private MusicChat() {}
     public static String plain(Component message) { return PlainTextComponentSerializer.plainText().serialize(message); }
     public static Component title(MusicMessages m, String key) { return m.render("chat.title", "title", m.render(key)); }
@@ -45,12 +47,7 @@ public final class MusicChat {
             Component row = m.render("search.row", "index", page * SEARCH_PAGE_SIZE + i + 1,
                     "name", shorten(track.name, 30), "artists", shorten(artists, 20), "id", track.ref().nativeId,
                     "source", source(m, track));
-            if (peer.use() && peer.request() && !peer.id().equals(MusicServer.console().id())) {
-                String request = track.ref().source.equals("netease") ? track.ref().nativeId : track.ref().source + " " + track.ref().nativeId;
-                row = row.append(Component.space()).append(action(m, m.render("search.request"), "/minekumusic request " + request,
-                        m.render("search.request-hover", "detail", detail), false));
-            }
-            lines.add(row.hoverEvent(HoverEvent.showText(detail)));
+            lines.add(requestRow(m, peer, row, track, detail, "search.request"));
         }
         if (tracks.isEmpty()) lines.add(m.render("search.empty"));
         Component previous = page > 0 ? action(m, m.render("search.previous"), "/minekumusic searchpage " + page + " " + searchId, m.render("search.previous-hover"), false)
@@ -60,6 +57,40 @@ public final class MusicChat {
         lines.add(Component.empty().append(previous).append(m.render("button.separator")).append(next)
                 .append(m.render("button.separator")).append(action(m, m.render("search.again"), "/minekumusic search ", m.render("search.again-hover"), true)));
         lines.add(m.render("search.footer"));
+        return List.copyOf(lines);
+    }
+    private static Component requestRow(MusicMessages m, MusicServer.Peer peer, Component row, Track track, Component detail, String label) {
+        if (peer.use() && peer.request() && !peer.id().equals(MusicServer.console().id())) {
+            var song = track.ref();
+            String request = song.source.equals("netease") ? song.nativeId : song.source + " " + song.nativeId;
+            row = row.append(Component.space()).append(action(m, m.render(label), "/minekumusic request " + request,
+                    m.render("search.request-hover", "detail", detail), false));
+        }
+        return row.hoverEvent(HoverEvent.showText(detail));
+    }
+    static int historyPages(int size) { return Math.max(1, (size + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE); }
+    static List<Component> history(MusicMessages m, MusicServer.Peer peer, List<HistoryItem> history, int page) {
+        int pages = historyPages(history.size());
+        if (page < 0 || page >= pages) throw m.failure("queue.invalid-page", "pages", pages);
+        if (history.isEmpty()) return List.of(m.render("history.empty"));
+        List<Component> lines = new ArrayList<>();
+        lines.add(m.render("history.heading", "page", page + 1, "pages", pages, "count", history.size()));
+        int from = page * HISTORY_PAGE_SIZE;
+        for (int i = from; i < Math.min(from + HISTORY_PAGE_SIZE, history.size()); i++) {
+            HistoryItem item = history.get(i);
+            Track track = item.track;
+            Component row = m.render("history.row", "index", i + 1, "song", shorten(track.name, 30),
+                    "artists", shorten(String.join(" / ", track.artists), 20), "source", source(m, track),
+                    "player", item.automatic ? m.text("idle.name") : item.requesterName);
+            lines.add(requestRow(m, peer, row, track, detail(m, track), "history.request"));
+        }
+        if (pages > 1 && !peer.id().equals(MusicServer.console().id())) {
+            Component previous = page > 0 ? action(m, m.render("search.previous"), "/minekumusic history " + page, m.render("search.previous-hover"), false)
+                    : m.render("button.disabled", "label", m.render("search.previous"));
+            Component next = page + 1 < pages ? action(m, m.render("search.next"), "/minekumusic history " + (page + 2), m.render("search.next-hover"), false)
+                    : m.render("button.disabled", "label", m.render("search.next"));
+            lines.add(Component.empty().append(previous).append(m.render("button.separator")).append(next));
+        }
         return List.copyOf(lines);
     }
     private static Component source(MusicMessages m, Track track) {

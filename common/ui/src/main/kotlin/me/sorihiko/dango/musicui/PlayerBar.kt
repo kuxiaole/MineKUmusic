@@ -154,6 +154,8 @@ internal class PlayerBar(private val screen: MusicScreen, private val module: Ne
         ui.text(ui.trim(title, infoW, 13f, Theme.FONT_SEMIBOLD), infoX, titleY, 13f, Theme.TEXT_PRIMARY, Theme.FONT_SEMIBOLD)
         if (t != null) ui.hits += LayoutBounds(infoX, titleY - 3f, infoW, 18f) to { screen.openNowPlaying() }
         val sub = when {
+            t == null && ServerMusic.joined -> ServerMusic.channelName
+            t == null && ScreenState.page == Page.PARTY -> I18n.text(if (ServerMusic.available) "Not joined" else "Server Music")
             t == null -> "-"
             !MusicPlayer.external && MusicPlayer.message.isNotEmpty() -> I18n.message(MusicPlayer.message)
             else -> t.artists.joinToString(" / ")
@@ -307,10 +309,15 @@ internal class PlayerBar(private val screen: MusicScreen, private val module: Ne
         val r = b.width / 2f
         ctx.pushTranslate(b.x + r, b.y + r, 0f)
         ctx.pushRotate(angle, 0f, 0f, 1f)
-        ui.drawCover(LayoutBounds(-r, -r, b.width, b.height), t?.let { CoverCache.trackRounded(it, 0.5f) }, r)
+        val art = t?.let { CoverCache.trackRounded(it, 0.5f) }
+        val cover = LayoutBounds(-r, -r, b.width, b.height)
+        val fallback = art == null && (ServerMusic.joined || t == null && ScreenState.page == Page.PARTY)
+        if (fallback) ui.channelArtwork(cover, disc = true)
+        else ui.drawCover(cover, art, r)
         ctx.popTransform()
         ctx.popTransform()
         ctx.drawShape(b, ShapeStyle(Color.TRANSPARENT, r, 1f, Color(1f, 1f, 1f, 0.14f)))
+        if (fallback) return
         val hr = b.width * 0.075f
         ctx.drawShape(LayoutBounds(b.x + r - hr, b.y + r - hr, hr * 2f, hr * 2f), ShapeStyle(Color(0.06f, 0.06f, 0.08f, 0.85f), hr, 1f, Color(1f, 1f, 1f, 0.22f)))
     }

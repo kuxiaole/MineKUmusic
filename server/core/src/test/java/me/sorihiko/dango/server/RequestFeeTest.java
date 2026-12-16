@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -58,6 +59,9 @@ class RequestFeeTest {
         start(paid, false);
     }
     private void start(boolean paid, boolean sharing) throws Exception {
+        start(paid, sharing, List.of());
+    }
+    private void start(boolean paid, boolean sharing, List<MusicProtocol.SongRef> playlist) throws Exception {
         MusicProtocol.Assembler assembler = new MusicProtocol.Assembler();
         var endpoint = new MusicServer.Endpoint() {
             @Override public void send(UUID id, List<byte[]> frames) {
@@ -71,7 +75,7 @@ class RequestFeeTest {
             @Override public void log(String text, Throwable error) { errors.add(error); }
         };
         server = new MusicServer(directory, new ServerConfig("synthetic-network", "Fixture", 3, 100, 0, 1,
-                paid, new BigDecimal("12.50"), "KU\u5e01", false, ""), provider, endpoint, economy, MusicMessages.defaults(),
+                paid, new BigDecimal("12.50"), "KU\u5e01", false, "", playlist, 0), provider, endpoint, economy, MusicMessages.defaults(),
                 account -> membership, source -> new ProviderQrLogin() {
                     @Override public NativeAccount run(Observer observer) { return ServerAccountsTest.account(source, "synthetic-sharing-cookie"); }
                     @Override public void close() {}
@@ -114,6 +118,45 @@ class RequestFeeTest {
         send("contributeAccount", body);
         await(() -> !of("serverLogin").isEmpty() && last("serverLogin").get("state").getAsString().equals("success"));
         await(() -> account(source).get("free").getAsBoolean());
+    }
+    @Test void automaticSongIsFreeAndOnlyYieldsAfterPaymentSucceeds() throws Exception {
+        start(true, false, List.of(new MusicProtocol.SongRef("netease", "88")));
+        await(() -> !of("audio").isEmpty());
+        assertTrue(last("audio").get("automatic").getAsBoolean());
+        assertTrue(announcements.isEmpty()); assertTrue(payments.isEmpty());
+        String first = quote(101);
+        receipt = EconomyService.Result.rejected("Synthetic insufficient balance");
+        awaitResult(send("confirmRequest", confirmation(first)));
+        assertEquals(1, of("audio").size()); assertTrue(announcements.isEmpty());
+        receipt = EconomyService.Result.paid(); delayed = new CompletableFuture<>();
+        send("confirmRequest", confirmation(quote(101)));
+        await(() -> payments.size() == 2);
+        assertTrue(last("snapshot").get("automatic").getAsBoolean());
+        delayed.complete(EconomyService.Result.paid());
+        await(() -> of("audio").size() == 2);
+        assertFalse(last("audio").get("automatic").getAsBoolean());
+        assertEquals(101, last("audio").getAsJsonObject("current").getAsJsonObject("track").get("id").getAsLong());
+        assertEquals(1, announcements.size()); assertEquals(1, withdrawals.size());
+        send("history", new JsonObject()); await(() -> !of("historyPage").isEmpty());
+        assertTrue(last("historyPage").getAsJsonArray("entries").get(0).getAsJsonObject().get("automatic").getAsBoolean());
+    }
+    @Test void historyReRequestStillRequiresANewConfirmationAndAnUncertainPaymentIsReported() throws Exception {
+        start(true);
+        awaitResult(send("confirmRequest", confirmation(quote(101))));
+        server.command(MusicServer.console(), new String[]{"skip"});
+        server.command(player, new String[]{"history"});
+        await(() -> chat.stream().anyMatch(c -> MusicChat.plain(c).contains("重新点歌")));
+        server.command(player, new String[]{"request", "101"});
+        await(() -> of("requestQuote").size() == 2);
+        assertEquals(1, payments.size());
+        assertEquals("12.50", last("requestQuote").get("amount").getAsString());
+        receipt = EconomyService.Result.unknown();
+        String quoteId = last("requestQuote").get("quoteId").getAsString();
+        awaitResult(send("confirmRequest", confirmation(quoteId)));
+        server.command(MusicServer.console(), new String[]{"diagnose"});
+        await(() -> chat.stream().anyMatch(c -> MusicChat.plain(c).contains("需人工核对")));
+        assertEquals(2, payments.size());
+        assertFalse(chat.stream().map(MusicChat::plain).anyMatch(text -> text.contains(quoteId)));
     }
     @Test void sharedAccountMakesOnlyItsPlatformFreeAndNeverExposesCredentials() throws Exception {
         start(true, true); contribute("netease");
@@ -218,6 +261,52 @@ class RequestFeeTest {
         start(true); String rid = send("confirmRequest", confirmation(quote(404))); awaitResult(rid);
         assertFalse(last("result").get("ok").getAsBoolean()); assertTrue(payments.isEmpty());
         assertTrue(announcements.isEmpty());
+    }
+    @Test void immediatelyPlayableRequestUsesTheValidatedAudioExactlyOnce() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        onResolve = () -> {
+            if (calls.incrementAndGet() > 1) throw new IllegalStateException("Second lookup failed");
+        };
+        start(true);
+        String rid = send("confirmRequest", confirmation(quote(101)));
+        awaitResult(rid);
+        await(() -> !of("audio").isEmpty() || calls.get() > 1);
+        assertEquals(1, calls.get());
+        assertEquals(1, payments.size());
+        assertEquals(101, last("audio").getAsJsonObject("current").getAsJsonObject("track").get("id").getAsLong());
+        server.close();
+        server.termination().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        try (var files = Files.list(directory)) {
+            for (Path file : files.filter(p -> p.getFileName().toString().startsWith("queue.")).toList())
+                assertFalse(Files.readString(file).contains("example.invalid"));
+        }
+    }
+    @Test void reconnectOnlyReturnsThePayersOwnPendingAndSettledReceipt() throws Exception {
+        start(true);
+        delayed = new CompletableFuture<>();
+        String rid = send("confirmRequest", confirmation(quote(101)));
+        await(() -> payments.size() == 1);
+        JsonObject hello = new JsonObject(); hello.addProperty("paymentStatus", true);
+        server.disconnect(player.id());
+        send("hello", "rejoin-pending", hello);
+        await(() -> of("welcome").size() == 2);
+        JsonObject pending = last("welcome").getAsJsonObject("payment");
+        assertEquals(rid, pending.get("requestId").getAsString());
+        assertTrue(pending.get("pending").getAsBoolean());
+        server.disconnect(player.id());
+        delayed.complete(EconomyService.Result.paid());
+        await(() -> announcements.size() == 1);
+        var other = new MusicServer.Peer(UUID.randomUUID(), "Other", true, true, true, false);
+        for (var frame : MusicProtocol.frames(MusicProtocol.message("hello", "other", hello))) server.receive(other, frame);
+        await(() -> of("welcome").size() == 3);
+        assertFalse(last("welcome").has("payment"));
+        send("hello", "rejoin-settled", hello);
+        await(() -> of("welcome").size() == 4);
+        JsonObject paid = last("welcome").getAsJsonObject("payment");
+        assertEquals(rid, paid.get("requestId").getAsString());
+        assertTrue(paid.get("ok").getAsBoolean());
+        assertFalse(paid.get("pending").getAsBoolean());
+        assertEquals(1, payments.size());
     }
     @Test void duplicateQueuedSongIsRejectedBeforeAnotherPayment() throws Exception {
         start(true); send("confirmRequest", confirmation(quote(101))); await(() -> !of("audio").isEmpty());

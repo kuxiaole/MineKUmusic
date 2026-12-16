@@ -132,8 +132,11 @@ The song request confirmation expired; please select the song again	点歌确认
 Update MineKU Music and confirm the request price before requesting songs	请更新 MineKU Music 客户端，并在确认费用后点歌
 Join the channel using MineKU Music before requesting songs	请使用 MineKU Music 客户端加入频道后再点歌
 A payment is still being checked; please wait	有一笔点歌扣款正在核对，请稍候
+Paid requests are paused during queue recovery	频道正在恢复队列，已暂停收费点歌，请联系管理员核对。
+Processing song payment	正在处理点歌扣款，请勿重复点歌
 The server economy is unavailable	服务端经济系统暂不可用
 Wait until you have connected to a backend server before requesting a song	请等待服务器连接完成后再点歌
+Wait until you have connected to a backend server before searching	请等待服务器连接完成后再搜索
 The player is not connected to this economy server	玩家尚未连接到经济系统所在服务器
 The player left before payment; no payment was made	玩家在扣款前离开，未扣除费用
 You do not have enough currency to request this song	余额不足，无法支付本次点歌费用
@@ -236,10 +239,21 @@ Joined server music	已加入全服音乐
 Left server music	已退出全服音乐
 Joining server music...	正在加入全服音乐…
 Waiting for song requests	等待玩家点歌
+Channel paused	频道已暂停
+Search by song or artist	搜索歌名或歌手
+Previous page	上一页
+Next page	下一页
 %d listeners	%d 人收听
 Requested by %s	点歌人：%s
 Skip vote %d/%d	切歌投票 %d/%d
 Channel queue	全服队列
+Play history	播放历史
+Loading history...	正在加载播放历史…
+No play history yet	还没有播放记录
+Request again	重新点歌
+Autoplay	自动播放
+In ~%s	约 %s 后播放
+After resume ~%s	恢复后约等 %s
 Request a song	搜索点歌
 Add to server queue	点到全服队列
 Withdraw song	撤回点歌
@@ -360,13 +374,25 @@ Close your current server login before starting another	请先关闭当前的全
 You do not have permission to manage server music accounts	你没有管理全服音乐账号的权限。
 This source is not supported by the server channel	全服频道不支持此音源
 Server account login	全服账号登录
-Scanned. Confirm on your phone.	已扫码，请在手机上确认
+Scan with the mobile app	请用手机 App 扫码
+Confirm on your phone	已扫码，请在手机上确认
+Confirm to share your account with this server.	确认后，服务器将使用你的会员账号播放音乐。
+Only requests on this platform are free for you. You can stop sharing anytime.	点歌免费仅限该平台，你可以随时撤回共享。
+Once confirmed, this account will be saved for server playback.	确认后，服务器将保存此账号用于全服播放。
+Checking membership	正在验证会员资格
+Waiting for the server to save this account.	正在等待服务器保存账号。
+This account is ready for server playback.	服务器已可使用此账号播放音乐。
+Server account changed	服务器账号已变更
+Get a new code and scan it with the same app.	请重新获取二维码，再用同一款 App 扫码。
+Return to Music accounts to start sharing again.	请返回音乐账号页面，重新发起扫码共享。
+Run /music login %s again to get a new code.	请重新执行 /music login %s 获取二维码。
+%s left	剩余 %s
+New QR code	重新获取
+Done	完成
 Verifying server login...	正在验证全服账号登录…
 Server account saved	全服账号已验证并保存
 Server login cancelled	全服账号登录已取消
-Server login failed. Check the server and retry.	全服账号登录失败，请检查服务端网络后重试
 Loading QR code...	正在获取二维码…
-Expires in %s seconds	二维码将在 %s 秒后失效
 Authentication request failed	音源账号请求失败，请检查网络后重试
 Invalid authentication response	音源账号返回的数据无法识别，请稍后重试
 Source request failed	音源请求失败，请检查网络后重试
@@ -413,6 +439,23 @@ Left-click 16 times on the beat to set the BPM yourself; counting starts with yo
 Night glow only	只在晚上发光
 Turn glow off in daylight and back on when it gets dark	白天关掉发光，天黑了自动打开
 Music accounts	音乐账号
+NetEase Cloud Music	网易云音乐
+Shared memberships	会员共享
+While your shared membership is active, requests on that platform are free.	共享有效会员后，你在对应平台点歌免费，随时可以撤回。
+Membership inactive	会员未开通或已到期
+Verification unavailable	暂时无法验证
+Shared by you	由你共享
+Shared by %s	由 %s 共享
+No shared membership	暂无共享会员
+Stop sharing this membership?	确认撤回这份会员共享？
+Remove this server account?	确认移除该全服账号？
+Free requests for %s more seconds	免费点歌权益还剩 %s 秒
+Free requests resume after verification.	账号验证通过后恢复免费点歌。
+An active music membership is required.	共享需要有效的音乐会员。
+Available for channel playback	全服频道可使用此账号播放
+Confirm stop	确认撤回
+Confirm removal	确认移除
+Close	关闭
 Share a music account	共享音乐账号
 Scan to share	扫码共享
 Stop sharing	撤回共享
@@ -435,12 +478,11 @@ Account login in progress...	正在登录或保存账号…
 Your shared account makes this platform's song requests free.	感谢你共享账号，本次该平台点歌免费
 Price changed — confirm again	费用已变化，请重新确认
 Checking login and music membership...	正在验证登录和音乐会员资格…
-Account shared. Requests on this platform are now free for you.	共享成功，你现在可以在该平台免费点歌
+Account shared	共享成功
 An active music membership is required to share this account.	共享失败：需要有效的音乐会员账号
 Membership verification failed. Please retry.	会员资格验证失败，请重试
 Membership verification is temporarily unavailable. Please retry.	暂时无法验证会员资格，请稍后重试
 The server music account has changed. Please refresh.	服务器音乐账号已变化，请刷新后重试
-Scan to share your membership with this server. Only this platform becomes free for you; you can withdraw sharing anytime.	扫码后将账号共享给服务器，你可在该平台免费点歌，也可随时撤回共享
 The music account is changing. Please retry.	音乐账号正在变更，请稍后重试
 Could not save the shared music account. Please retry.	共享账号保存失败，请重试
 Could not remove the music account. Please retry.	音乐账号移除失败，请重试

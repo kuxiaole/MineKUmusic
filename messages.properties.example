@@ -135,7 +135,7 @@ help.run-hover=<primary>{description}<newline>点击执行：{command}</primary>
 help.suggest-hover=<primary>{description}<newline>点击填入聊天输入框：{command}</primary>
 
 # reload 详细帮助第一行。
-help.reload-settings=<muted>可热重载：语言、配色、频道名称、队列上限、冷却、同步间隔、收费开关、价格和币名。</muted>
+help.reload-settings=<muted>可热重载：语言、配色、频道名称、队列上限、冷却、同步间隔、空闲歌单、收费开关、价格和币名。</muted>
 
 # reload 详细帮助第二行。
 help.reload-restart=<muted>server-id、economy-bridge-only、economy-bridge-secret 变更需重启；配置或语言错误时继续使用原设置。</muted>
@@ -260,6 +260,82 @@ queue.heading=<heading>待播队列：第 {page}/{pages} 页，共 {count} 首�
 # 队列条目；{entry} 为条目 ID，{song} 为歌名，{player} 为点歌人。
 queue.row=<disabled>{entry}</disabled><primary> | {song}</primary><muted> | {player}</muted>
 
+# 预计播放前还需等待的时长，按歌曲标注时长估算。
+queue.wait=<muted>· 约 {time} 后播放</muted>
+# 暂停期间显示恢复后的等待时长。
+queue.wait-paused=<muted>· 恢复后约等 {time}</muted>
+# 自动播放在频道中显示的点歌人名称。
+idle.name=自动播放
+# 全服播放历史的页码和记录数。
+history.heading=<heading>播放历史 · 第 {page}/{pages} 页，共 {count} 首</heading>
+# 历史记录中的序号、歌曲、歌手、平台和点歌人。
+history.row=<muted>{index}. </muted><primary>{song} / {artists}</primary><muted> · {source} · {player}</muted>
+# 没有历史记录时的提示。
+history.empty=<muted>还没有播放记录。</muted>
+# 再次发起点歌的按钮。
+history.request=重新点歌
+
+# 管理员诊断标题。
+diagnose.title=全服音乐诊断
+# 队列、听众与预计总等待时长。
+diagnose.queue=<heading>频道</heading> {status} · {listeners} 人收听 · 待播 {size}/{limit} · 剩余约 {wait} · 历史 {history} 首
+# 队列持久化与备份状态。
+diagnose.storage=<heading>队列存档</heading> {mode} · 写入 {write} · 备份 {backup}
+# 空闲歌单长度与连续失败次数。
+diagnose.playlist=<heading>空闲歌单</heading> {size} 首 · 连续失败 {failures} 次
+# 无未决交易时的提示。
+diagnose.no-payment=<heading>交易</heading> 无未决交易
+# 未决交易状态和持续时间。
+diagnose.payment=<heading>交易</heading> {status} · 已等待 {seconds} 秒
+# 音源状态与最后一次实测耗时。
+diagnose.source=<heading>{source}</heading> 账号 {state} · {latency}
+# 当前进程尚未访问音源时的提示。
+diagnose.no-sample=<muted>暂无耗时数据</muted>
+# 音源操作类型、结果、耗时和采样时间。
+diagnose.latency=最近{operation}{status}，耗时 {ms} ms（{seconds} 秒前）
+# 正常存档。
+diagnose.normal=正常
+# 队列损坏后使用恢复存档。
+diagnose.recovery=<error>恢复模式，收费已暂停</error>
+# 写入或请求成功。
+diagnose.success=<success>成功</success>
+# 写入或请求失败。
+diagnose.failure=<error>失败</error>
+# 正在写入或付款。
+diagnose.processing=处理中
+# 需要人工核对交易。
+diagnose.unknown=<error>需人工核对，请检查控制台交易记录</error>
+# 经济接口尚未确认。
+diagnose.pending=<muted>等待扣款结果，正在重试</muted>
+# 落盘失败时暂停扣款。
+diagnose.blocked=<error>存档失败，扣款暂停</error>
+# 频道或备份暂停。
+diagnose.paused=已暂停
+# 当前没有播放歌曲。
+diagnose.idle=空闲
+# 正在自动播放。
+diagnose.automatic=自动播放
+# 正在播放点播歌曲。
+diagnose.playing=播放中
+# 正在解析当前歌曲。
+diagnose.loading=正在解析
+# 搜索操作。
+diagnose.search=搜索
+# 解析操作。
+diagnose.resolve=解析
+# 账号验证中。
+diagnose.account.checking=验证中
+# 未配置账号。
+diagnose.account.missing=未配置
+# 会员有效。
+diagnose.account.valid=<success>会员有效</success>
+# 账号已失效。
+diagnose.account.invalid=<error>已失效</error>
+# 账号没有有效会员。
+diagnose.account.nonMember=非会员
+# 暂时无法核验会员。
+diagnose.account.unavailable=暂时无法验证
+
 # 队列页码错误；{pages} 为总页数。
 queue.invalid-page=<error>页码超出范围，请输入 1～{pages}。</error>
 
@@ -344,7 +420,14 @@ command.help.description=查看帮助；可查看某条指令的详细用法
 # queue 指令参数的显示文字，不改变指令实际语法。
 command.queue.arguments=[页码]
 # queue 指令帮助说明。
-command.queue.description=查看当前歌曲和待播队列；页码从 1 开始
+command.queue.description=查看当前歌曲、待播队列和预计等待时间；页码从 1 开始
+
+# 播放历史的指令参数。
+command.history.arguments=[页码]
+# 播放历史的帮助说明。
+command.history.description=查看最近播放的 50 首歌，点击重新点歌后在播放器中确认
+# 管理员诊断的帮助说明。
+command.diagnose.description=管理员查看队列、交易、账号状态及最近一次音源请求耗时
 
 # search 指令参数的显示文字，不改变指令实际语法。
 command.search.arguments=[netease|qq] <关键词>
@@ -408,6 +491,8 @@ command.payment.description=仅在原扣款 Paper / Folia 后端核对中断交�
 
 # 业务提示：有一笔点歌扣款正在核对，请稍候；无占位符。
 result.a-payment-is-still-being-checked-please-wait=<error>有一笔点歌扣款正在核对，请稍候</error>
+# 从备份恢复队列时，需要服主先核对原交易。
+result.queue-recovery=<error>频道正在恢复队列，已暂停收费点歌，请联系管理员核对。</error>
 
 # 业务提示：正在处理点歌，请稍后再试；无占位符。
 result.a-song-request-is-already-being-processed=<error>正在处理点歌，请稍后再试</error>

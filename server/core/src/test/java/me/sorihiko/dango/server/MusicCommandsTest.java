@@ -10,6 +10,17 @@ class MusicCommandsTest {
     private final MusicServer.Peer listener = new MusicServer.Peer(UUID.randomUUID(), "Synthetic listener", true, true, true, false);
     private final MusicServer.Peer admin = MusicServer.console();
 
+    @Test void historyPagesAndDiagnosticsRespectPermissionsAndDeploymentMode() {
+        Snapshot state = new Snapshot(List.of(), "", 21);
+        for (Mode mode : List.of(Mode.FOLIA, Mode.VELOCITY)) {
+            assertEquals(List.of("1", "2", "3"), suggest(listener, mode, new String[]{"history", ""}, state));
+            assertFalse(allowed(listener, "diagnose", mode));
+            assertTrue(allowed(admin, "diagnose", mode));
+            assertTrue(suggest(listener, mode, new String[]{"help", "diag"}, state).isEmpty());
+        }
+        assertFalse(allowed(admin, "diagnose", Mode.BRIDGE)); assertFalse(allowed(admin, "history", Mode.BRIDGE));
+    }
+
     @Test void completionUsesPermissionsPrefixesAndArgumentPosition() {
         assertEquals(List.of("join"), suggest(listener, Mode.FOLIA, new String[]{"jo"}, Snapshot.EMPTY));
         assertEquals(List.of("join"), suggest(listener, Mode.VELOCITY, new String[]{"help", "jo"}, Snapshot.EMPTY));

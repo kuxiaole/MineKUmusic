@@ -49,6 +49,14 @@ object ServerMusic {
     var queuePage = 0; private set
     var queueTotal = 0; private set
     var queueHasNext = false; private set
+    var historyAvailable = false; private set
+    var history: List<MusicProtocol.HistoryItem> = emptyList(); private set
+    var historyPage = 0; private set
+    var historyTotal = 0; private set
+    val historyLoading get() = historyRequest.isNotEmpty() && pending.containsKey(historyRequest)
+    val historyCurrent get() = historyAvailable && !historyLoading && historyRevision >= expectedHistoryRevision
+    val channelPaused get() = playbackClock.paused
+    var automatic = false; private set
     var searchResults: List<MusicProtocol.Track> = emptyList(); private set
     var searchPage = 0; private set
     var searchHasNext = false; private set
@@ -63,6 +71,9 @@ object ServerMusic {
     var requestFeedback = ""; private set
     private var requestFeedbackUntil = 0L
     private var remoteConfirmation = false
+    private var compactSnapshots = false
+    private var paymentRequest = ""
+    private var lastReceipt = ""
     private var quoteRequest = ""
     private var quotedSongId = 0L
     private var quotedSongRef: MusicProtocol.SongRef? = null
@@ -71,6 +82,13 @@ object ServerMusic {
     private var epoch = ""
     private var revision = -1L
     private var queueRevision = -1L
+    private var expectedQueueRevision = -1L
+    private var queueRequest = ""
+    private var beforePageMs: Long? = null
+    private var historyRequest = ""
+    private var historyRevision = -1L
+    private var expectedHistoryRevision = 0L
+    private var historyRetryAt = 0L
     private var instance = ""
     private var playingInstance = ""
     private var retriedInstance = ""
@@ -99,18 +117,39 @@ object ServerMusic {
         }
         hello()
     }
-    fun configurationPhase() { transport = null; assembler.clear() }
+    fun configurationPhase() {
+        transport = null; assembler.clear()
+        historyRequest = ""; queueRequest = ""
+        searching = false; searchRequest = ""
+        pending.entries.removeAll { (key, operation) ->
+            key != paymentRequest && when (operation.first) {
+                "queue", "history", "search", "ping", "hello" -> true
+                else -> false
+            }
+        }
+    }
+    private fun resetHistory() {
+        historyAvailable = false; history = emptyList(); historyPage = 0; historyTotal = 0
+        historyRequest = ""; historyRevision = -1; expectedHistoryRevision = 0; historyRetryAt = 0
+    }
+    private fun resetChannelLists() {
+        resetHistory()
+        queue = emptyList(); queuePage = 0; queueTotal = 0; queueHasNext = false
+        queueRevision = -1; expectedQueueRevision = -1; queueRequest = ""; beforePageMs = null
+        automatic = false; current = null; playbackClock = PlaybackClock()
+    }
     fun disconnected() {
         MusicPlayer.clearServerPrefetch()
         restorePersonal(pause = true)
         connected = false; available = false; desired = false; transport = null
         serverLogin = null; dismissedLogins.clear(); admin = false; sources = listOf(MusicSource.NETEASE)
         accountSharing = false; accounts = emptyList()
-        assembler.clear(); pending.clear(); current = null; queue = emptyList(); searchResults = emptyList()
-        searching = false; serverId = ""; revision = -1; queueRevision = -1; instance = ""
+        assembler.clear(); pending.clear(); resetChannelLists(); searchResults = emptyList()
+        searching = false; serverId = ""; revision = -1; instance = ""
         pendingRequest = null; requestingSong = false; quoteRequest = ""; remoteConfirmation = false
+        compactSnapshots = false; paymentRequest = ""; lastReceipt = ""
         requestFeedback = ""
-        playbackClock = PlaybackClock(); listeners = 0; votes = 0; queueTotal = 0
+        listeners = 0; votes = 0
         status = "Not connected to a server"
     }
     fun receive(frame: ByteArray) {
@@ -128,8 +167,9 @@ object ServerMusic {
                     val nextEpoch = MusicProtocol.string(body, "epoch", "")
                     if (serverId != nextServer || epoch != nextEpoch) {
                         MusicPlayer.clearServerPrefetch()
+                        pending.clear(); paymentRequest = ""; lastReceipt = ""; requestFeedback = ""
                         pendingRequest = null; requestingSong = false; quoteRequest = ""
-                        restorePersonal(); revision = -1; queueRevision = -1; instance = ""; queue = emptyList()
+                        restorePersonal(); resetChannelLists(); revision = -1; instance = ""
                         serverLogin = null; dismissedLogins.clear(); searchResults = emptyList(); searchRequest = ""; searching = false
                         accounts = emptyList(); accountSharing = false
                         serverId = nextServer
@@ -144,11 +184,22 @@ object ServerMusic {
                     admin = MusicProtocol.bool(body, "admin", false)
                     accountSharing = MusicProtocol.bool(body, "accountSharing", false)
                     if (!accountSharing) accounts = emptyList()
+                    historyAvailable = MusicProtocol.bool(body, "history", false)
+                    if (!historyAvailable) resetHistory()
                     sources = body.getAsJsonArray("sources")?.mapNotNull { item -> MusicSource.values().firstOrNull { it.key == item.asString && it != MusicSource.KUGOU } }
                         ?.takeIf { it.isNotEmpty() } ?: listOf(MusicSource.NETEASE)
                     searchSource = sources.firstOrNull { it.key == settings.getProperty("source.$serverId", "netease") } ?: sources.first()
                     remoteConfirmation = MusicProtocol.bool(body, "requestConfirmation", false)
+                    compactSnapshots = MusicProtocol.bool(body, "compactSnapshots", false)
                     status = if (joined) "Listening to server music" else "Not joined"
+                    val payment = body.getAsJsonObject("payment")
+                    if (payment != null) {
+                        val paymentId = MusicProtocol.string(payment, "requestId", "")
+                        if (paymentId.isNotEmpty() && (paymentId != lastReceipt || paymentId == paymentRequest))
+                            paymentFeedback(paymentId, payment)
+                    } else if (MusicProtocol.bool(body, "paymentStatus", false) && paymentRequest.isNotEmpty()) {
+                        pending.remove(paymentRequest); paymentRequest = ""; requestingSong = false; requestFeedback = ""
+                    }
                     if (desired) send("subscribe")
                     requestQueue(queuePage)
                 }
@@ -166,7 +217,11 @@ object ServerMusic {
                         !joined && pending.values.none { it.first == "subscribe" }) join()
                 }
                 "snapshot" -> {
-                    if (accountSharing) accounts = body.getAsJsonArray("accounts")?.take(2)?.mapNotNull { item ->
+                    if (MusicProtocol.number(body, "revision", -1) < revision) {
+                        if (pending[rid]?.first == "ping") pending.remove(rid)
+                        return
+                    }
+                    if (accountSharing && body.has("accounts")) accounts = body.getAsJsonArray("accounts")?.take(2)?.mapNotNull { item ->
                         val row = item.asJsonObject
                         val source = MusicProtocol.string(row, "source", "")
                         if (source !in listOf("netease", "qq")) null else SharedAccount(source, MusicProtocol.string(row, "generation", ""),
@@ -179,7 +234,7 @@ object ServerMusic {
                     if (sent > 0) oneWayMs = ((System.nanoTime() - sent) / 2_000_000L).coerceIn(0, 2000)
                     if (applyState(body)) {
                         if (desired && MusicProtocol.bool(body, "subscribed", false)) enter()
-                        if (queueRevision < queueVersion(body) && pending.values.none { it.first == "queue" }) requestQueue(queuePage)
+                        if (queueRevision < expectedQueueRevision && queueRequest !in pending) requestQueue(queuePage)
                     }
                 }
                 "audio" -> {
@@ -205,14 +260,27 @@ object ServerMusic {
                     val url = MusicProtocol.string(body, "url", "")
                     if (url.isNotEmpty()) MusicPlayer.prefetchServerTrack(toTrack(track), url, entryId)
                 }
-                "queuePage" -> {
+                "queuePage" -> if (rid == queueRequest && pending[rid]?.first == "queue") {
                     val receivedRevision = queueVersion(body)
-                    if (receivedRevision >= queueRevision) {
+                    if (receivedRevision >= maxOf(queueRevision, expectedQueueRevision)) {
                         queueRevision = receivedRevision
+                        beforePageMs = if (body.has("beforePageMs")) MusicProtocol.number(body, "beforePageMs", 0).coerceAtLeast(0) else null
                         queue = body.getAsJsonArray("entries").map { MusicProtocol.GSON.fromJson(it, MusicProtocol.Entry::class.java) }
                         queuePage = MusicProtocol.number(body, "page", 0).toInt()
                         queueTotal = MusicProtocol.number(body, "total", 0).toInt()
                         queueHasNext = MusicProtocol.bool(body, "hasNext", false)
+                    } else requestQueue(MusicProtocol.number(body, "page", 0).toInt())
+                }
+                "historyPage" -> if (historyAvailable && rid == historyRequest && pending[rid]?.first == "history") {
+                    val received = MusicProtocol.number(body, "historyRevision", -1)
+                    if (received >= maxOf(historyRevision, expectedHistoryRevision)) {
+                        history = body.getAsJsonArray("entries").take(MusicProtocol.PAGE_SIZE).map {
+                            MusicProtocol.GSON.fromJson(it, MusicProtocol.HistoryItem::class.java)
+                        }
+                        historyPage = MusicProtocol.number(body, "page", 0).toInt().coerceAtLeast(0)
+                        historyTotal = MusicProtocol.number(body, "total", 0).toInt().coerceAtLeast(0)
+                        historyRevision = received
+                        historyRetryAt = 0L
                     }
                 }
                 "searchResults" -> if (rid == searchRequest) {
@@ -239,18 +307,34 @@ object ServerMusic {
                     val ok = MusicProtocol.bool(body, "ok", false)
                     val text = MusicProtocol.string(body, "message", "")
                     keepPending = MusicProtocol.bool(body, "pending", false)
-                    if (text.isNotEmpty()) status = text
+                    if (keepPending && (rid.isBlank() || rid != paymentRequest && action != "confirmRequest" && action != "request")) return
+                    if (text.isNotEmpty() && !(action == "subscribe" && ok && requestFeedback.isNotEmpty())) status = text
                     if (action == "subscribe") {
                         if (ok && desired) { enter(); remember(true) } else if (!ok) desired = false
                     }
                     if (action == "search" && rid == searchRequest) searching = false
-                    if (action == "quoteRequest" || action == "confirmRequest" || action == "request") {
-                        requestingSong = keepPending; requestFeedback = text; requestFeedbackUntil = System.nanoTime() + 15_000_000_000L
+                    if (rid.isNotEmpty() && (rid == paymentRequest || keepPending)) {
+                        paymentFeedback(rid, body)
+                    } else if (paymentRequest.isEmpty() && (action == "quoteRequest" || action == "confirmRequest" || action == "request")) {
+                        requestingSong = false; requestFeedback = text; requestFeedbackUntil = System.nanoTime() + 15_000_000_000L
                     }
                 }
             }
             if (rid.isNotEmpty() && !keepPending) pending.remove(rid)
         } catch (e: Exception) { status = "Incompatible server music response"; DangoLogger.warn("Music channel response: {}", e.toString()) }
+    }
+    private fun paymentFeedback(rid: String, body: JsonObject) {
+        if (paymentRequest.isNotEmpty() && paymentRequest != rid) pending.remove(paymentRequest)
+        val waiting = MusicProtocol.bool(body, "pending", false)
+        paymentRequest = if (waiting) rid else ""
+        if (!waiting) {
+            lastReceipt = rid
+            pending.remove(rid)
+        }
+        requestingSong = waiting
+        requestFeedback = MusicProtocol.string(body, "message", "")
+        requestFeedbackUntil = System.nanoTime() + 15_000_000_000L
+        status = requestFeedback
     }
     // Older servers only advertise the channel-wide revision.
     private fun queueVersion(body: JsonObject) = MusicProtocol.number(body, "queueRevision", MusicProtocol.number(body, "revision", -1))
@@ -265,6 +349,12 @@ object ServerMusic {
             if (joined) MusicPlayer.stop()
         }
         current = body.get("current")?.takeUnless { it.isJsonNull }?.let { MusicProtocol.GSON.fromJson(it, MusicProtocol.Entry::class.java) }
+        automatic = MusicProtocol.bool(body, "automatic", false)
+        expectedQueueRevision = maxOf(expectedQueueRevision, queueVersion(body))
+        if (historyAvailable) {
+            expectedHistoryRevision = maxOf(expectedHistoryRevision, MusicProtocol.number(body, "historyRevision", 0))
+            historyTotal = MusicProtocol.number(body, "historySize", historyTotal.toLong()).toInt()
+        }
         val paused = MusicProtocol.bool(body, "paused", false)
         val ready = MusicProtocol.bool(body, "ready", false)
         val position = MusicProtocol.number(body, "positionMs", 0) + if (!paused && ready) oneWayMs else 0
@@ -283,15 +373,18 @@ object ServerMusic {
     fun tick() {
         val now = System.nanoTime()
         if (!requestingSong && now >= requestFeedbackUntil) requestFeedback = ""
-        val expired = pending.filterValues { now - it.second > 60_000_000_000L }.keys
+        val expired = pending.filter { (id, operation) -> id != paymentRequest && now - operation.second > 60_000_000_000L }.keys
         if (expired.isNotEmpty()) {
-            if (expired.any { pending[it]?.first in listOf("quoteRequest", "confirmRequest", "request") }) requestingSong = false
-            expired.forEach { pending.remove(it) }; searching = false; status = "Server music request timed out"
+            if (paymentRequest.isEmpty() && expired.any { pending[it]?.first in listOf("quoteRequest", "confirmRequest", "request") }) requestingSong = false
+            if (searchRequest in expired) searching = false
+            expired.forEach { pending.remove(it) }
+            if (paymentRequest.isEmpty()) status = "Server music request timed out"
         }
         if (pendingRequest?.let { now >= it.expiresAt } == true) {
             pendingRequest = null; status = "The song request confirmation expired; please select the song again"
         }
-        if (available && transport != null && now - lastPing > 2_000_000_000L) {
+        val interval = if (compactSnapshots && !joined) 10_000_000_000L else 2_000_000_000L
+        if (available && transport != null && now - lastPing > interval) {
             lastPing = now
             send("ping", JsonObject().apply { addProperty("sentNanos", now) })
             if (lastReceived > 0 && now - lastReceived > 30_000_000_000L) {
@@ -300,9 +393,8 @@ object ServerMusic {
         }
         if (!available && transport != null && now - lastPing > 5_000_000_000L) { lastPing = now; hello() }
         if (!joined || playingInstance.isEmpty() || playingInstance != instance) return
-        if (MusicPlayer.state == MusicPlayer.State.ERROR && retriedInstance != instance) {
-            retriedInstance = instance
-            send("refreshAudio", JsonObject().apply { addProperty("instance", instance) })
+        if (MusicPlayer.state == MusicPlayer.State.ERROR && retriedInstance != instance && transport != null) {
+            if (send("refreshAudio", JsonObject().apply { addProperty("instance", instance) }).isNotEmpty()) retriedInstance = instance
         }
         if (now - lastSync < 1_000_000_000L || MusicPlayer.state == MusicPlayer.State.LOADING || MusicPlayer.state == MusicPlayer.State.ERROR) return
         lastSync = now
@@ -334,7 +426,7 @@ object ServerMusic {
             if (saved != null) MusicPlayer.restoreQueue(saved.queue, saved.index, saved.position, pause || saved.paused, saved.active, saved.radio)
         }
         joined = false; locallyPaused = false; lyrics = null; playingInstance = ""; pendingPersonal = null
-        pendingRequest = null; quoteRequest = ""; requestingSong = false
+        pendingRequest = null; quoteRequest = ""; requestingSong = paymentRequest.isNotEmpty()
         me.sorihiko.dango.party.ListenParty.serverChannelChanged(false)
     }
     private fun remember(value: Boolean) {
@@ -349,20 +441,46 @@ object ServerMusic {
             catch (e: Exception) { DangoLogger.warn("Could not save channel preference: {}", e.toString()) }
         }
     }
-    private fun hello() { send("hello", JsonObject().apply { addProperty("chatJoin", true); addProperty("multiSource", true); addProperty("serverLogin", true); addProperty("accountSharing", true) }) }
+    private fun hello() {
+        send("hello", JsonObject().apply {
+            addProperty("chatJoin", true); addProperty("multiSource", true); addProperty("serverLogin", true)
+            addProperty("accountSharing", true); addProperty("compactSnapshots", true); addProperty("paymentStatus", true)
+        })
+    }
     private fun send(type: String, body: JsonObject = JsonObject()): String {
         val sender = transport ?: return ""
         val id = UUID.randomUUID().toString()
         if (pending.size >= 128) return ""
-        pending[id] = type to System.nanoTime()
+        // A successful audio refresh arrives as a channel event without a request ID.
+        if (type != "refreshAudio") pending[id] = type to System.nanoTime()
         for (frame in MusicProtocol.frames(MusicProtocol.message(type, id, body))) if (!sender.send(frame)) { pending.remove(id); return "" }
         return id
     }
-    fun requestQueue(page: Int) { if (available) send("queue", JsonObject().apply { addProperty("page", page.coerceAtLeast(0)) }) }
+    fun requestQueue(page: Int) {
+        if (available) queueRequest = send("queue", JsonObject().apply { addProperty("page", page.coerceAtLeast(0)) })
+    }
+    fun queueWaitMs(index: Int): Long? {
+        val prefix = beforePageMs ?: return null
+        if (index !in queue.indices || queueRevision < expectedQueueRevision) return null
+        var wait = prefix + playbackClock.duration - expectedPosition()
+        for (i in 0 until index) wait += queue[i].track.durationMs
+        return wait.coerceAtLeast(0)
+    }
+    fun refreshHistory() {
+        if (historyRevision < expectedHistoryRevision && !historyLoading &&
+            (historyRetryAt == 0L || System.nanoTime() - historyRetryAt >= 0)) requestHistory(historyPage)
+    }
+    fun requestHistory(page: Int) {
+        if (!available || !historyAvailable || transport == null) return
+        historyRequest = send("history", JsonObject().apply { addProperty("page", page.coerceAtLeast(0)) })
+        historyRetryAt = System.nanoTime() + 1_000_000_000L
+    }
     fun search(query: String, page: Int = 0) {
         if (!available || query.isBlank()) return
-        lastQuery = query.take(120); searching = true
+        lastQuery = query.take(120)
         searchRequest = send("search", JsonObject().apply { addProperty("query", lastQuery); addProperty("page", page.coerceAtLeast(0)); addProperty("source", searchSource.key) })
+        searching = searchRequest.isNotEmpty()
+        if (!searching) status = "Wait until you have connected to a backend server before searching"
     }
     fun searchPage(page: Int) = search(lastQuery, page)
     fun selectSearchSource(source: MusicSource) {

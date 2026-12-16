@@ -9,8 +9,9 @@ import static me.sorihiko.dango.protocol.MusicProtocol.PAGE_SIZE;
 public final class MusicCommands {
     public enum Mode { FOLIA, VELOCITY, BRIDGE }
     public record QueueItem(String entryId, String requesterId) {}
-    public record Snapshot(List<QueueItem> queue, String instance) {
+    public record Snapshot(List<QueueItem> queue, String instance, int historySize) {
         public static final Snapshot EMPTY = new Snapshot(List.of(), "");
+        public Snapshot(List<QueueItem> queue, String instance) { this(queue, instance, 0); }
         public Snapshot { queue = List.copyOf(queue); }
     }
     private record Definition(String name, boolean arguments) {}
@@ -18,6 +19,7 @@ public final class MusicCommands {
             new Definition("help", true),
             new Definition("join", false),
             new Definition("queue", true),
+            new Definition("history", true),
             new Definition("search", true),
             new Definition("searchpage", true),
             new Definition("request", true),
@@ -29,10 +31,11 @@ public final class MusicCommands {
             new Definition("remove", true),
             new Definition("clear", false),
             new Definition("reload", false),
+            new Definition("diagnose", false),
             new Definition("login", true),
             new Definition("payment", true)
     );
-    private static final Set<String> ADMIN = Set.of("skip", "pause", "resume", "remove", "clear", "reload", "payment", "login");
+    private static final Set<String> ADMIN = Set.of("skip", "pause", "resume", "remove", "clear", "reload", "payment", "login", "diagnose");
     private MusicCommands() {}
     public static String name(String[] args) { return args.length == 0 ? "help" : args[0].toLowerCase(Locale.ROOT); }
     public static boolean known(String command, Mode mode) {
@@ -67,7 +70,7 @@ public final class MusicCommands {
             Component description = m.render("command." + command.name + ".description");
             Component line = m.render("help.row", "usage", usage(m, command.name), "description", description);
             if (!console) {
-                boolean run = Set.of("help", "join", "queue", "vote").contains(command.name);
+                boolean run = Set.of("help", "join", "queue", "history", "diagnose", "vote").contains(command.name);
                 String click = "/minekumusic " + command.name + (!run && command.arguments ? " " : "");
                 line = line.append(Component.space()).append(MusicChat.action(m, m.render(run ? "help.run" : "help.suggest"), click,
                         m.render(run ? "help.run-hover" : "help.suggest-hover", "description", description, "command", click), !run));
@@ -91,6 +94,7 @@ public final class MusicCommands {
         else if (args.length == 3 && name(args).equals("login") && Set.of("status", "cancel").contains(args[1])) candidates = List.of("netease", "qq");
         else if (args.length == 2) candidates = switch (name(args)) {
             case "queue" -> IntStream.rangeClosed(1, Math.max(1, (state.queue.size() + PAGE_SIZE - 1) / PAGE_SIZE)).mapToObj(Integer::toString).toList();
+            case "history" -> IntStream.rangeClosed(1, MusicChat.historyPages(state.historySize)).mapToObj(Integer::toString).toList();
             case "withdraw" -> state.queue.stream().filter(e -> e.requesterId.equals(peer.id().toString())).map(QueueItem::entryId).toList();
             case "remove" -> state.queue.stream().map(QueueItem::entryId).toList();
             case "vote" -> state.instance.isEmpty() ? List.of() : List.of(state.instance);

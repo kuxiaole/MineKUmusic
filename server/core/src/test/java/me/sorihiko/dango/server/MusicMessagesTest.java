@@ -19,6 +19,19 @@ class MusicMessagesTest {
         Files.writeString(directory.resolve("messages.properties"), text);
         return MusicMessages.load(directory);
     }
+    @Test void historyActionsUseValidatedPlatformIdsAndRespectRequestPermission() {
+        var m = MusicMessages.defaults();
+        var player = new MusicServer.Peer(UUID.randomUUID(), "Fixture", true, true, true, false);
+        var track = new Track(new me.sorihiko.dango.protocol.MusicProtocol.SongRef("qq", "00MID"), "Song", List.of("Artist"), 60000, "");
+        var item = new me.sorihiko.dango.protocol.MusicProtocol.HistoryItem(track, "A", 1000, false);
+        var history = Collections.nCopies(11, item);
+        assertEquals(List.of(ClickEvent.runCommand("/minekumusic request qq 00MID"), ClickEvent.runCommand("/minekumusic history 1")),
+                clicks(MusicChat.history(m, player, history, 1)));
+        assertTrue(clicks(MusicChat.history(m, MusicServer.console(), history, 0)).isEmpty());
+        var viewer = new MusicServer.Peer(UUID.randomUUID(), "Viewer", true, false, false, false);
+        assertTrue(clicks(MusicChat.history(m, viewer, List.of(item), 0)).isEmpty());
+        assertThrows(MusicMessages.Failure.class, () -> MusicChat.history(m, viewer, history, 2));
+    }
     @Test void writesChineseDocumentedDefaultsAndRetainsCustomValuesAndComments() throws Exception {
         MusicMessages m = load("# 店主自己的注释\nchat.prefix=<brand>[合成测试服] </brand>\ncolor.brand=#C084FC\ncustom.option=保留\n");
         assertEquals("[合成测试服] ", m.text("chat.prefix"));

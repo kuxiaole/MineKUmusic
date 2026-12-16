@@ -24,5 +24,8 @@ config.properties
 messages.properties
 payments.json
 payments.json.tmp
+payments.jsonl*
 queue.json
 queue.json.tmp
+queue.json.bak.*
+queue.recovery.json*

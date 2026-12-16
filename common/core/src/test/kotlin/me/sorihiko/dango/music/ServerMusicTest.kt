@@ -53,18 +53,86 @@ class ServerMusicTest {
         body.addProperty("serverId", network)
         MusicProtocol.frames(MusicProtocol.message(type, rid, body)).forEach { ServerMusic.receive(it) }
     }
-    private fun welcome(epoch: String = "first", confirmation: Boolean = false) {
+    private fun welcome(epoch: String = "first", confirmation: Boolean = false, history: Boolean = false) {
         ServerMusic.connectionOpened(); ServerMusic.playReady(transport)
         deliver("welcome", JsonObject().apply {
             addProperty("epoch", epoch); addProperty("channelName", "Test channel"); addProperty("playerId", "player")
             addProperty("canRequest", true); addProperty("canVote", true)
             addProperty("requestConfirmation", confirmation)
+            addProperty("history", history)
         })
     }
     private fun join() {
         ServerMusic.join()
         val rid = sent.last { it.get("type").asString == "subscribe" }.get("requestId").asString
         deliver("result", JsonObject().apply { addProperty("ok", true); addProperty("message", "Joined server music") }, rid)
+    }
+    private fun historyPage(revision: Long, id: Long, page: Int = 0) = JsonObject().apply {
+        addProperty("historyRevision", revision); addProperty("page", page); addProperty("total", 21)
+        val track = MusicProtocol.Track(id, "Test $id", listOf("A"), 180000, "")
+        add("entries", MusicProtocol.GSON.toJsonTree(listOf(MusicProtocol.HistoryItem(track, "A", 1000, false))))
+    }
+    @Test fun historyIsOnDemandAndReRequestUsesTheExistingQuoteFlow() {
+        welcome(confirmation = true, history = true); join()
+        deliver("snapshot", JsonObject().apply { addProperty("revision", 2); addProperty("historyRevision", 2) })
+        assertTrue(ServerMusic.historyAvailable)
+        assertFalse(sent.any { it.get("type").asString == "history" })
+        sent.clear(); ServerMusic.refreshHistory(); ServerMusic.refreshHistory()
+        val first = sent.single()
+        assertTrue(ServerMusic.historyLoading); assertFalse(ServerMusic.historyCurrent)
+        deliver("historyPage", historyPage(2, 42), first.get("requestId").asString)
+        assertFalse(ServerMusic.historyLoading); assertTrue(ServerMusic.historyCurrent)
+        ServerMusic.refreshHistory(); assertEquals(1, sent.size)
+        ServerMusic.requestSong(ServerMusic.history.single().track)
+        assertEquals("quoteRequest", sent.last().get("type").asString)
+        assertEquals("42", sent.last().getAsJsonObject("body").get("nativeId").asString)
+        assertNull(ServerMusic.pendingRequest)
+        assertFalse(sent.any { it.get("type").asString == "confirmRequest" })
+    }
+    @Test fun historyRejectsOutOfOrderPagesAndOldConnections() {
+        welcome(history = true)
+        ServerMusic.requestHistory(0); val oldId = sent.last().get("requestId").asString
+        ServerMusic.requestHistory(1); val newId = sent.last().get("requestId").asString
+        deliver("historyPage", historyPage(8, 2, 1), newId)
+        deliver("historyPage", historyPage(8, 3), oldId)
+        assertEquals(1, ServerMusic.historyPage); assertEquals(2L, ServerMusic.history.single().track.id)
+        deliver("snapshot", JsonObject().apply { addProperty("revision", 11); addProperty("historyRevision", 11) })
+        ServerMusic.refreshHistory(); val stale = sent.last().get("requestId").asString
+        deliver("historyPage", historyPage(10, 4), stale)
+        assertFalse(ServerMusic.historyCurrent)
+        assertEquals(2L, ServerMusic.history.single().track.id)
+        ServerMusic.requestHistory(0); val transfer = sent.last().get("requestId").asString
+        ServerMusic.configurationPhase(); welcome(history = true)
+        deliver("historyPage", historyPage(12, 5), transfer)
+        assertEquals(2L, ServerMusic.history.single().track.id)
+        welcome(epoch = "restarted")
+        assertFalse(ServerMusic.historyAvailable); assertTrue(ServerMusic.history.isEmpty())
+        sent.clear(); ServerMusic.refreshHistory(); ServerMusic.requestHistory(0); assertTrue(sent.isEmpty())
+    }
+    @Test fun queueEstimateUsesPreviousPagesAndIgnoresOldPagesAndUnsupportedServers() {
+        welcome()
+        val track = MusicProtocol.Track(1, "Test", listOf("A"), 180000, "")
+        val entry = MusicProtocol.Entry(track, "a", "A")
+        fun page() = JsonObject().apply {
+            addProperty("page", 1); addProperty("total", 22); addProperty("queueRevision", 4)
+            add("entries", MusicProtocol.GSON.toJsonTree(listOf(entry, entry)))
+        }
+        val first = sent.last().get("requestId").asString
+        deliver("queuePage", page(), first)
+        assertNull(ServerMusic.queueWaitMs(0))
+        deliver("snapshot", JsonObject().apply {
+            addProperty("revision", 6); addProperty("queueRevision", 4); addProperty("paused", true)
+            addProperty("ready", true); addProperty("positionMs", 12000); add("current", MusicProtocol.GSON.toJsonTree(entry))
+        })
+        ServerMusic.requestQueue(0); val late = sent.last().get("requestId").asString
+        ServerMusic.requestQueue(1); val current = sent.last().get("requestId").asString
+        deliver("queuePage", page().apply { addProperty("beforePageMs", 3600000) }, current)
+        deliver("queuePage", page().apply { addProperty("beforePageMs", 0) }, late)
+        assertTrue(ServerMusic.channelPaused); assertEquals(3768000L, ServerMusic.queueWaitMs(0))
+        assertEquals(3948000L, ServerMusic.queueWaitMs(1)); assertNull(ServerMusic.queueWaitMs(2))
+        deliver("snapshot", JsonObject().apply { addProperty("revision", 7); addProperty("queueRevision", 7) })
+        assertNull(ServerMusic.queueWaitMs(0))
+        ServerMusic.disconnected(); assertTrue(ServerMusic.queue.isEmpty()); assertEquals(0, ServerMusic.queuePage)
     }
     @Test fun queueRefreshUsesTheListRevisionAndFallsBackForOlderServers() {
         for (separateRevision in listOf(true, false)) {
@@ -533,6 +601,58 @@ class ServerMusicTest {
         assertTrue(ServerMusic.requestingSong); assertEquals("Synthetic pending receipt", ServerMusic.requestFeedback)
         deliver("result", JsonObject().apply { addProperty("ok", true); addProperty("message", "Synthetic completed receipt") }, rid)
         assertFalse(ServerMusic.requestingSong); assertEquals("Synthetic completed receipt", ServerMusic.requestFeedback)
+    }
+    @Test fun pendingPaymentSurvivesTheOrdinaryRequestTimeoutAndLateReceipt() {
+        welcome(confirmation = true); join(); ServerMusic.requestSong(101); quote(); ServerMusic.confirmSongRequest()
+        val rid = sent.last { it.get("type").asString == "confirmRequest" }.get("requestId").asString
+        deliver("result", JsonObject().apply { addProperty("pending", true); addProperty("message", "Checking") }, rid)
+        @Suppress("UNCHECKED_CAST")
+        val pending = ServerMusic::class.java.getDeclaredField("pending").apply { isAccessible = true }.get(null) as MutableMap<String, Pair<String, Long>>
+        pending[rid] = "confirmRequest" to (System.nanoTime() - 61_000_000_000L)
+        ServerMusic.tick()
+        assertTrue(ServerMusic.requestingSong)
+        assertEquals("Checking", ServerMusic.requestFeedback)
+        deliver("result", JsonObject().apply { addProperty("ok", true); addProperty("message", "Paid") }, rid)
+        assertFalse(ServerMusic.requestingSong)
+        assertEquals("Paid", ServerMusic.requestFeedback)
+    }
+    @Test fun reconnectRecoversPaymentStatusAndCompactPacketsRetainAccountInfo() {
+        welcome(confirmation = true)
+        deliver("welcome", JsonObject().apply {
+            addProperty("epoch", "first"); addProperty("accountSharing", true); addProperty("compactSnapshots", true)
+            add("payment", JsonObject().apply {
+                addProperty("requestId", "receipt"); addProperty("pending", true); addProperty("message", "Checking")
+            })
+        })
+        assertTrue(ServerMusic.requestingSong)
+        deliver("snapshot", JsonObject().apply {
+            addProperty("revision", 1)
+            add("accounts", com.google.gson.JsonArray().apply { add(JsonObject().apply { addProperty("source", "qq") }) })
+        })
+        deliver("snapshot", JsonObject().apply { addProperty("revision", 2) })
+        assertEquals("qq", ServerMusic.accounts.single().source)
+        deliver("result", JsonObject().apply { addProperty("ok", true); addProperty("message", "Paid") }, "receipt")
+        assertFalse(ServerMusic.requestingSong)
+        assertEquals("Paid", ServerMusic.requestFeedback)
+    }
+    @Test fun searchDuringTransferCannotLeaveASpinnerWithoutARequest() {
+        welcome(); join(); ServerMusic.configurationPhase()
+        ServerMusic.search("fixture")
+        assertFalse(ServerMusic.searching)
+        assertTrue(sent.none { it.get("type").asString == "search" })
+        assertTrue(ServerMusic.status.contains("searching"))
+    }
+    @Test fun unrelatedPendingResultCannotReplaceAPaymentOrReviveASettledOne() {
+        welcome(confirmation = true); join(); ServerMusic.requestSong(101); quote(); ServerMusic.confirmSongRequest()
+        val rid = sent.last { it.get("type").asString == "confirmRequest" }.get("requestId").asString
+        val waiting = JsonObject().apply { addProperty("pending", true); addProperty("message", "Checking") }
+        deliver("result", waiting, rid)
+        deliver("result", JsonObject().apply { addProperty("pending", true); addProperty("message", "Other") }, "other")
+        assertEquals("Checking", ServerMusic.requestFeedback)
+        deliver("result", JsonObject().apply { addProperty("ok", true); addProperty("message", "Paid") }, rid)
+        deliver("result", waiting, rid)
+        assertFalse(ServerMusic.requestingSong)
+        assertEquals("Paid", ServerMusic.requestFeedback)
     }
     @Test fun ordinaryPlayersReceiveOnlyTheirSharedLoginAndAccountStateSurvivesBackendTransfer() {
         welcome()

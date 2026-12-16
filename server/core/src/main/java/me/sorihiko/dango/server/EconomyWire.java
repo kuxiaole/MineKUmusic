@@ -37,13 +37,15 @@ public final class EconomyWire {
         if ("receipt".equals(message.type()) && (message.result() == null || message.result().status() == null
                 || message.result().message() == null || message.result().message().length() > 1000))
             throw new IllegalArgumentException("Invalid economy receipt");
-        Payment p = message.payment();
-        if (p.id() == null) throw new IllegalArgumentException("Invalid transaction ID");
+        validatePayment(message.payment());
+        return message;
+    }
+    static void validatePayment(Payment p) {
+        if (p == null || p.id() == null) throw new IllegalArgumentException("Invalid transaction ID");
         UUID.fromString(p.id());
         if (p.playerId() == null || p.playerName() == null || p.playerName().length() > 64 || p.backend() == null || p.backend().length() > 128
                 || p.amount() == null || p.amount().signum() <= 0 || p.amount().compareTo(new BigDecimal("1000000")) > 0 || p.amount().stripTrailingZeros().scale() > 2)
             throw new IllegalArgumentException("Invalid payment details");
-        return message;
     }
     private byte[] sign(byte[] data) {
         try {

@@ -11,6 +11,25 @@ import static org.junit.jupiter.api.Assertions.*;
 class ServerConfigTest {
     @TempDir Path plugins;
 
+    @Test void idlePlaylistDefaultsOffAndChecksBothSourcesOnReload() throws Exception {
+        var original = ServerConfig.load(plugins);
+        assertTrue(original.idlePlaylist().isEmpty()); assertEquals(30, original.idleDelaySeconds());
+        Path file = plugins.resolve("config.properties");
+        String header = "server-id=" + original.serverId() + "\n";
+        Files.writeString(file, header + "idle-delay-seconds=0\nidle-playlist=netease:42, qq:AbC01\n");
+        var loaded = ServerConfig.load(plugins, original);
+        assertEquals("netease:42", loaded.idlePlaylist().getFirst().key());
+        assertEquals("qq:AbC01", loaded.idlePlaylist().getLast().key());
+        assertEquals(0, loaded.idleDelaySeconds()); assertEquals(loaded, ServerConfig.load(plugins));
+        for (String setting : new String[]{"idle-delay-seconds=-1", "idle-delay-seconds=3601", "idle-playlist=qq:bad MID",
+                "idle-playlist=netease:0", "idle-playlist=netease:01", "idle-playlist=other:2", "idle-playlist=qq:a,",
+                "idle-playlist=" + "qq:a,".repeat(100) + "qq:b"}) {
+            Files.writeString(file, header + setting);
+            assertThrows(IllegalArgumentException.class, () -> ServerConfig.load(plugins, loaded), setting);
+            assertEquals(header + setting, Files.readString(file));
+        }
+    }
+
     @Test void chargingDefaultsToDisabledWithKuCurrency() throws Exception {
         ServerConfig config = ServerConfig.load(plugins);
         assertFalse(config.requestFeeEnabled()); assertEquals(BigDecimal.ZERO, config.requestPrice());

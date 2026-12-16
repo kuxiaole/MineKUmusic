@@ -3,12 +3,15 @@ package me.sorihiko.dango.server;
 import com.google.gson.*;
 import me.sorihiko.dango.protocol.MusicProtocol;
 import me.sorihiko.dango.protocol.MusicProtocol.Entry;
+import me.sorihiko.dango.protocol.MusicProtocol.HistoryItem;
 import me.sorihiko.dango.protocol.MusicProtocol.Track;
 import java.util.*;
 import java.util.function.LongSupplier;
 
 /** All calls belong to the coordinator executor; no platform objects enter this class. */
 public final class QueueEngine {
+    static final int HISTORY_LIMIT = 50;
+    private static final String AUTOMATIC = "autoplay";
     public static final class RuleException extends IllegalArgumentException {
         public RuleException(String message) { super(message); }
     }
@@ -16,6 +19,7 @@ public final class QueueEngine {
     private int playerLimit, queueLimit;
     private long cooldownNanos;
     private final List<Entry> queue = new ArrayList<>();
+    private final List<HistoryItem> history = new ArrayList<>();
     private final Set<String> listeners = new HashSet<>();
     private final Map<String, String> votes = new LinkedHashMap<>();
     private final Map<String, Long> lastRequest = new HashMap<>();
@@ -23,7 +27,7 @@ public final class QueueEngine {
     private String instance = "";
     private String voteInitiator = "";
     private boolean paused, ready;
-    private long baseMs, anchorNanos, revision, queueRevision;
+    private long baseMs, anchorNanos, revision, queueRevision, historyRevision, startedAt;
 
     public QueueEngine(LongSupplier clock, int playerLimit, int queueLimit, long cooldownSeconds) {
         this.clock = clock;
@@ -62,6 +66,7 @@ public final class QueueEngine {
     Entry addAccepted(String entryId, String id, String name, Track track) {
         if (current != null && current.entryId.equals(entryId)) return current;
         for (Entry existing : queue) if (existing.entryId.equals(entryId)) return existing;
+        if (automatic()) skip();
         Entry entry = new Entry(track, id, name); entry.entryId = entryId; queue.add(entry);
         lastRequest.put(id, clock.getAsLong()); queueRevision = ++revision; return entry;
     }
@@ -87,7 +92,14 @@ public final class QueueEngine {
     public int votesRequired() { return Math.max(1, (int) ((listeners.size() * 15L + 99) / 100)); }
     private boolean voteThresholdReached() { return current != null && !listeners.isEmpty() && votes.size() >= votesRequired(); }
     private void clearVotes() { votes.clear(); voteInitiator = ""; }
-    public void skip() { current = null; instance = ""; baseMs = 0; ready = false; clearVotes(); revision++; }
+    public void skip() {
+        if (current != null && startedAt > 0) {
+            history.addFirst(new HistoryItem(current.track, current.requesterName, startedAt, automatic()));
+            if (history.size() > HISTORY_LIMIT) history.removeLast();
+            historyRevision = revision + 1;
+        }
+        current = null; instance = ""; startedAt = 0; baseMs = 0; ready = false; clearVotes(); revision++;
+    }
     public void clear() {
         skip();
         if (!queue.isEmpty()) { queue.clear(); queueRevision = revision; }
@@ -99,8 +111,24 @@ public final class QueueEngine {
         }
         return current;
     }
-    public void ready() { ready = true; anchorNanos = clock.getAsLong(); revision++; }
-    public void pause(boolean value) { baseMs = position(); anchorNanos = clock.getAsLong(); paused = value; revision++; }
+    boolean automatic() { return current != null && AUTOMATIC.equals(current.requesterId); }
+    void playAutomatic(Track track, String name) {
+        if (current != null || !queue.isEmpty() || paused || listeners.isEmpty()) throw new IllegalStateException("Channel is not idle");
+        current = new Entry(track, AUTOMATIC, name);
+        instance = UUID.randomUUID().toString();
+        ready();
+    }
+    public void ready() {
+        ready = true; anchorNanos = clock.getAsLong(); revision++;
+        markStarted();
+    }
+    public void pause(boolean value) {
+        baseMs = position(); anchorNanos = clock.getAsLong(); paused = value; revision++;
+        markStarted();
+    }
+    private void markStarted() {
+        if (current != null && ready && !paused && startedAt == 0) startedAt = System.currentTimeMillis();
+    }
     public long position() {
         if (current == null) return 0;
         return Math.min(current.track.durationMs, baseMs + (ready && !paused ? Math.max(0, (clock.getAsLong() - anchorNanos) / 1_000_000L) : 0));
@@ -112,6 +140,16 @@ public final class QueueEngine {
     public boolean paused() { return paused; }
     public long revision() { return revision; }
     public long queueRevision() { return queueRevision; }
+    long historyRevision() { return historyRevision; }
+    List<HistoryItem> history() { return Collections.unmodifiableList(history); }
+    long beforePageMs(int from) {
+        long duration = 0;
+        for (int i = 0; i < from; i++) duration += queue.get(i).track.durationMs;
+        return duration;
+    }
+    long waitMs(int index) {
+        return beforePageMs(index) + (current == null ? 0 : current.track.durationMs - position());
+    }
     public List<Entry> queue() { return Collections.unmodifiableList(queue); }
     public int listeners() { return listeners.size(); }
     public int votes() { return votes.size(); }
@@ -123,6 +161,8 @@ public final class QueueEngine {
         JsonObject out = new JsonObject();
         out.addProperty("revision", revision); out.addProperty("instance", instance);
         out.addProperty("queueRevision", queueRevision);
+        out.addProperty("historyRevision", historyRevision); out.addProperty("historySize", history.size());
+        out.addProperty("automatic", automatic());
         out.add("current", MusicProtocol.GSON.toJsonTree(current));
         out.addProperty("positionMs", position()); out.addProperty("paused", paused);
         out.addProperty("ready", ready); out.addProperty("listeners", listeners.size());
@@ -130,24 +170,56 @@ public final class QueueEngine {
         out.addProperty("queueSize", queue.size());
         return out;
     }
-    public JsonObject save() { JsonObject out = state(); out.add("queue", MusicProtocol.GSON.toJsonTree(queue)); return out; }
-    public void restore(JsonObject saved) {
-        queue.clear(); current = null; clearVotes(); listeners.clear(); lastRequest.clear();
-        if (saved.has("queue")) for (JsonElement item : saved.getAsJsonArray("queue")) {
-            Entry entry = MusicProtocol.GSON.fromJson(item, Entry.class);
-            // Keep accepted songs when a reload lowered the configured queue limit.
-            if (valid(entry) && queue.size() < 1000) queue.add(entry);
-        }
-        if (saved.has("current") && !saved.get("current").isJsonNull()) {
-            Entry entry = MusicProtocol.GSON.fromJson(saved.get("current"), Entry.class);
-            if (valid(entry)) current = entry;
-        }
-        baseMs = current == null ? 0 : Math.max(0, Math.min(current.track.durationMs, MusicProtocol.number(saved, "positionMs", 0)));
-        paused = MusicProtocol.bool(saved, "paused", false); ready = false;
-        instance = current == null ? "" : UUID.randomUUID().toString(); queueRevision = ++revision;
+    public JsonObject save() {
+        JsonObject out = state();
+        out.add("queue", MusicProtocol.GSON.toJsonTree(queue));
+        out.add("history", MusicProtocol.GSON.toJsonTree(history));
+        out.addProperty("startedAt", startedAt);
+        return out;
     }
-    private boolean valid(Entry entry) {
-        if (entry == null || entry.track == null || entry.track.durationMs <= 0 || entry.entryId == null || entry.requesterId == null) return false;
-        try { entry.track.ref(); return true; } catch (IllegalArgumentException e) { return false; }
+    public void restore(JsonObject saved) {
+        // Validate the whole checkpoint before touching live state or trying another backup.
+        JsonArray items = saved.getAsJsonArray("queue");
+        if (items == null || items.size() > 1000 || MusicProtocol.number(saved, "queueSize", items.size()) != items.size())
+            throw new IllegalArgumentException("Invalid saved queue size");
+        Set<String> ids = new HashSet<>();
+        List<Entry> restored = new ArrayList<>();
+        for (JsonElement item : items) restored.add(readEntry(item, ids));
+        Entry playing = !saved.has("current") || saved.get("current").isJsonNull() ? null : readEntry(saved.get("current"), ids);
+        List<HistoryItem> past = new ArrayList<>();
+        if (saved.has("history")) {
+            JsonArray rows = saved.getAsJsonArray("history");
+            if (rows.size() > HISTORY_LIMIT || MusicProtocol.number(saved, "historySize", rows.size()) != rows.size())
+                throw new IllegalArgumentException("Invalid saved history size");
+            for (JsonElement row : rows) {
+                HistoryItem item = MusicProtocol.GSON.fromJson(row, HistoryItem.class);
+                if (item == null || item.requesterName == null || item.playedAt <= 0)
+                    throw new IllegalArgumentException("Invalid saved history item");
+                validateTrack(item.track);
+                past.add(item);
+            }
+        }
+        long start = MusicProtocol.number(saved, "startedAt", 0);
+        long position = MusicProtocol.number(saved, "positionMs", 0);
+        boolean wasPaused = MusicProtocol.bool(saved, "paused", false);
+        queue.clear(); queue.addAll(restored); current = playing; clearVotes(); listeners.clear(); lastRequest.clear();
+        history.clear(); history.addAll(past); startedAt = playing == null ? 0 : Math.max(0, start);
+        baseMs = current == null ? 0 : Math.max(0, Math.min(current.track.durationMs, position));
+        paused = wasPaused; ready = false;
+        instance = current == null ? "" : UUID.randomUUID().toString(); historyRevision = queueRevision = ++revision;
+        if (automatic()) skip();
+    }
+    private static Entry readEntry(JsonElement item, Set<String> ids) {
+        Entry entry = MusicProtocol.GSON.fromJson(item, Entry.class);
+        if (entry == null || entry.entryId == null || entry.entryId.isBlank() || !ids.add(entry.entryId)
+                || entry.requesterId == null || entry.requesterId.isBlank() || entry.requesterName == null)
+            throw new IllegalArgumentException("Invalid saved queue entry");
+        validateTrack(entry.track);
+        return entry;
+    }
+    static void validateTrack(Track track) {
+        if (track == null || track.durationMs <= 0 || track.name == null || track.artists == null || track.coverUrl == null)
+            throw new IllegalArgumentException("Invalid saved track");
+        track.ref();
     }
 }

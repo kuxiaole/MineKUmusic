@@ -53,6 +53,11 @@ final class ServerAccounts implements AutoCloseable {
         return slot;
     }
     String generation(String source) { return slot(source).generation; }
+    String audioGeneration(String source) {
+        Slot slot = slot(source);
+        // Discovering the empty cookie template at startup does not change anonymous playback.
+        return slot.state.equals("missing") ? "" : slot.generation;
+    }
     boolean canContribute(String source) {
         Slot slot = slot(source);
         return !slot.writing && !state(slot).equals("valid") && !state(slot).equals("checking");
