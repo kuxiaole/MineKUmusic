@@ -47,6 +47,11 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
                     try {
                         EconomyWire.Message message = wire.decode(bytes);
                         if (!message.type().equals("charge")) return;
+                        if (!carrier.isOnline() || !carrier.getUniqueId().equals(message.payment().playerId())) {
+                            if (bridgeWarningShown.compareAndSet(false, true))
+                                getLogger().warning("Rejected an economy charge whose player does not match the plugin-message carrier");
+                            return;
+                        }
                         atPlayer(carrier, () -> {
                             players.put(carrier.getUniqueId(), carrier);
                             economy.charge(message.payment()).thenAccept(result -> {
@@ -135,9 +140,20 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
                     language = nextLanguage;
                     tellKey(peer.id(), "reload.bridge");
                 }
-            } catch (Exception e) { tellKey(peer.id(), "reload.failed", "reason", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()); }
+            } catch (Exception e) { tellKey(peer.id(), "reload.failed", "reason", safeReason(e)); }
             finally { reloading.set(false); }
         });
+    }
+    private static String safeReason(Throwable error) {
+        String message = error.getMessage();
+        if (message == null || message.isBlank()) return error.getClass().getSimpleName();
+        if (message.length() > 200 || message.indexOf('\r') >= 0 || message.indexOf('\n') >= 0
+                || message.contains("://") || message.contains("\\") || message.contains("/")
+                || message.toLowerCase(Locale.ROOT).contains("secret")
+                || message.toLowerCase(Locale.ROOT).contains("token")
+                || message.toLowerCase(Locale.ROOT).contains("cookie"))
+            return "The configuration could not be reloaded. Check the server log for details.";
+        return message;
     }
     private void reconcilePayment(MusicServer.Peer peer, String[] args) {
         if (!peer.admin()) { tellKey(peer.id(), "command.denied"); return; }

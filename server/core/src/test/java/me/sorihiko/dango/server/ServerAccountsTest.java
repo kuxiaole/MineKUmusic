@@ -124,8 +124,13 @@ class ServerAccountsTest {
         assertThrows(ExecutionException.class, () -> call(() -> accounts.remove(alice, false, "qq", accounts.generation("qq"))));
     }
     @Test void unverifiedNewAccountNeverGetsTheTransientGracePeriod() throws Exception {
-        check("qq"); verifier.set(a -> AccountMembership.Result.temporary());
-        assertThrows(ExecutionException.class, () -> share(alice, "qq"));
-        assertEquals("", discount(alice, "qq")); assertFalse(Files.exists(directory.resolve("qq-cookie.json")));
+        check("qq");
+        for (var entry : Map.of(AccountMembership.Result.temporary(), "unavailable", AccountMembership.Result.invalid(), "invalid",
+                new AccountMembership.Result(NON_MEMBER, "123", 0), "notMember").entrySet()) {
+            verifier.set(a -> entry.getKey());
+            var failure = assertThrows(ExecutionException.class, () -> share(alice, "qq"));
+            assertEquals(entry.getValue(), assertInstanceOf(ServerAccounts.Failure.class, failure.getCause()).state);
+            assertEquals("", discount(alice, "qq")); assertFalse(Files.exists(directory.resolve("qq-cookie.json")));
+        }
     }
 }

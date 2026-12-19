@@ -121,6 +121,7 @@ internal class ServerLoginDialog(screen: MusicScreen) {
             "verifying" -> if (login.shared) "Checking membership" else "Verifying server login..."
             "success" -> if (login.shared) "Account shared" else "Server account saved"
             "expired" -> "QR code expired"
+            "invalid" -> "Login expired"
             "notMember" -> "No active music membership"
             "unavailable" -> "Verification unavailable"
             "changed" -> "Server account changed"
@@ -147,6 +148,8 @@ internal class ServerLoginDialog(screen: MusicScreen) {
             "success" -> note(if (login.shared) "Only requests on this platform are free for you. You can stop sharing anytime."
                 else "This account is ready for server playback.")
             "notMember" -> note("An active music membership is required to share this account.")
+            "invalid" -> note(if (login.source == "qq") "QQ Music login is no longer valid. Please log in again."
+                else "NetEase login has expired. Please log in again.")
             "unavailable" -> note("Membership verification is temporarily unavailable. Please retry.")
             "changed" -> note("The server music account has changed. Please refresh.")
             else -> when {

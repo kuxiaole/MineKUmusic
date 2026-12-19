@@ -6,6 +6,7 @@ import me.sorihiko.dango.protocol.MusicProtocol.Entry;
 import net.kyori.adventure.text.Component;
 import me.sorihiko.dango.music.*;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -82,7 +83,7 @@ public final class MusicServer implements AutoCloseable {
         final Set<String> pending = new HashSet<>();
         long window; int messages;
         Quote quote;
-        boolean chatJoin, multiSource, serverLogin, accountSharing, compactSnapshots, paymentStatus;
+        boolean greeted, chatJoin, multiSource, serverLogin, accountSharing, compactSnapshots, paymentStatus;
         long accountsSent = -1;
         Peer peer;
         Session(Peer peer) { this.peer = peer; }
@@ -177,8 +178,12 @@ public final class MusicServer implements AutoCloseable {
         String type = string(message, "type", ""), rid = string(message, "requestId", "");
         JsonObject body = message.has("body") && message.get("body").isJsonObject() ? message.getAsJsonObject("body") : new JsonObject();
         if (rid.length() > 80) return;
+        Session session = sessions.computeIfAbsent(peer.id(), id -> new Session(peer));
+        long second = System.nanoTime() / 1_000_000_000L;
+        if (session.window != second) { session.window = second; session.messages = 0; }
+        if (++session.messages > 20) return;
         if (type.equals("hello")) {
-            Session session = sessions.computeIfAbsent(peer.id(), id -> new Session(peer));
+            session.greeted = true;
             session.peer = peer;
             session.chatJoin = bool(body, "chatJoin", false);
             session.multiSource = bool(body, "multiSource", false);
@@ -189,13 +194,9 @@ public final class MusicServer implements AutoCloseable {
             session.accountsSent = -1;
             welcome(peer, rid); snapshot(peer.id(), rid, 0); logins.resend(peer.id()); return;
         }
-        Session session = sessions.get(peer.id());
-        if (session == null) return;
+        if (!session.greeted) return;
         if (session.peer.admin() != peer.admin()) session.accountsSent = -1;
         session.peer = peer;
-        long second = System.nanoTime() / 1_000_000_000L;
-        if (session.window != second) { session.window = second; session.messages = 0; }
-        if (++session.messages > 20) return;
         if (session.results.containsKey(rid)) { send(peer.id(), "result", rid, session.results.get(rid)); return; }
         if (session.pending.contains(rid)) return;
         try {
@@ -506,13 +507,30 @@ public final class MusicServer implements AutoCloseable {
         boolean success = false;
         try {
             MusicProvider.Audio resolved = provider.resolve(id);
+            if (resolved == null || resolved.lrc() == null || resolved.yrc() == null)
+                throw new IllegalStateException("Music provider returned an incomplete audio response");
             QueueEngine.validateTrack(resolved.track());
             if (!id.equals(resolved.track().ref())) throw new IllegalStateException("Unsupported music source or song ID");
-            if (resolved.url() == null || resolved.url().isBlank()) throw new IllegalStateException("Missing audio address");
+            validateAudioAddress(resolved.url());
+            if (resolved.lrc().length() > 256 * 1024 || resolved.yrc().length() > 256 * 1024)
+                throw new IllegalStateException("Music lyrics response is too large");
             success = true;
             return resolved;
         } catch (Exception e) { throw new CompletionException(e); }
         finally { sample(id.source, false, success, start); }
+    }
+    private static void validateAudioAddress(String address) {
+        if (address == null || address.isBlank() || address.length() > 8192
+                || address.chars().anyMatch(Character::isISOControl))
+            throw new IllegalStateException("Unsupported audio address");
+        try {
+            URI uri = URI.create(address);
+            if (uri.getScheme() == null || !Set.of("http", "https").contains(uri.getScheme().toLowerCase(Locale.ROOT))
+                    || uri.getHost() == null || uri.getUserInfo() != null)
+                throw new IllegalStateException("Unsupported audio address");
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Unsupported audio address");
+        }
     }
     private void sample(String source, boolean search, boolean success, long start) {
         if (!"netease".equals(source) && !"qq".equals(source)) return;
@@ -527,6 +545,9 @@ public final class MusicServer implements AutoCloseable {
                 boolean success = false;
                 try {
                     MusicProvider.Search found = provider.search(source, query, page, size);
+                    if (found == null || found.tracks() == null || found.tracks().size() > PAGE_SIZE)
+                        throw new IllegalStateException("Music search returned an invalid result");
+                    found.tracks().forEach(QueueEngine::validateTrack);
                     success = true;
                     return found;
                 } catch (Exception e) { throw new CompletionException(e); }
@@ -978,7 +999,16 @@ public final class MusicServer implements AutoCloseable {
     private void guarded(Runnable task) { if (!closed.get()) try { task.run(); } catch (Exception e) { endpoint.log("Music operation failed", e); } }
     private static String reason(Throwable e) {
         while (e.getCause() != null && (e instanceof CompletionException || e instanceof ExecutionException)) e = e.getCause();
-        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        String message = e.getMessage();
+        if (message == null || message.isBlank()) return e.getClass().getSimpleName();
+        if (message.length() > 200 || message.indexOf('\r') >= 0 || message.indexOf('\n') >= 0
+                || message.contains("://") || message.contains("\\") || message.contains("/")
+                || message.toLowerCase(Locale.ROOT).contains("cookie")
+                || message.toLowerCase(Locale.ROOT).contains("token")
+                || message.toLowerCase(Locale.ROOT).contains("secret")) {
+            return "The music operation failed. Check the server log for details.";
+        }
+        return message;
     }
     @Override public void close() {
         if (!closed.compareAndSet(false, true)) return;

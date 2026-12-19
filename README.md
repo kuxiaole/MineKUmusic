@@ -28,7 +28,7 @@
 | 1.21.1、1.21.10、1.21.11 | Fabric、NeoForge | 个人音乐 |
 | 1.20.1 | Fabric、Forge | 个人音乐 |
 
-1. 从 [Releases](https://github.com/kuxiaole/MineKUmusic/releases/latest) 选择与游戏版本和加载器匹配的 **一个** 客户端 JAR。例如，26.3 Fabric 对应 `MineKUmusic-1.9.0+26.3-fabric.jar`。
+1. 从 [Releases](https://github.com/kuxiaole/MineKUmusic/releases/latest) 选择与游戏版本和加载器匹配的 **一个** 客户端 JAR。例如，26.3 Fabric 对应 `MineKUmusic-1.9.1+26.3-fabric.jar`。
 2. 关闭游戏，将 JAR 放进当前游戏实例的 `mods` 目录。Fabric 还需安装对应版本的 Fabric API。移除旧版 MineKUmusic 或 DangoMusic，避免重复加载。
 3. 启动游戏，按 <kbd>M</kbd> 打开播放器。26.x 客户端使用 Java 25。若按键冲突，可在游戏按键设置中改键。
 
@@ -95,8 +95,8 @@
 
 | 部署方式 | 安装文件 | 频道由谁管理 |
 | --- | --- | --- |
-| 独立 Paper 或 Folia | `MineKUmusic-server-1.9.0.jar` | 当前服务器 |
-| Velocity 群组服 | `MineKUmusic-server-1.9.0-velocity.jar` | 代理统一管理队列和播放进度 |
+| 独立 Paper 或 Folia | `MineKUmusic-server-1.9.1.jar` | 当前服务器 |
+| Velocity 群组服 | `MineKUmusic-server-1.9.1-velocity.jar` | 代理统一管理队列和播放进度 |
 
 独立服支持 Paper 26.1.2、26.2、26.3、26.4 和 Folia 26.1.2、26.2、26.3。Velocity 免费模式只需安装代理插件。开启收费时，每个后端还需安装服务端 JAR 并启用经济桥接，详见 [点歌收费与交易恢复](SERVER-MUSIC.md#点歌收费)。
 

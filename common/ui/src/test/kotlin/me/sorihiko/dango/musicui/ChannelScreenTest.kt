@@ -308,8 +308,10 @@ class ChannelScreenTest {
         welcome()
         login("waiting", image = "invalid!")
         assertTrue(visible("获取二维码失败"))
-        for (state in listOf("error", "cancelled", "changed", "unavailable", "notMember")) {
+        for (state in listOf("error", "cancelled", "changed", "unavailable", "notMember", "invalid")) {
             login(state)
+            if (state == "invalid") assertTrue(visible("登录已失效"))
+            if (state == "unavailable") assertTrue(visible("暂时无法验证"))
             assertNull(canvas.qrBounds)
             assertTrue(visible("关闭"))
             assertEquals(1, screen.ui.hits.size)

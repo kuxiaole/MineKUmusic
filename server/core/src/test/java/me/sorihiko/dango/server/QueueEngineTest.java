@@ -11,6 +11,12 @@ class QueueEngineTest {
     private final AtomicLong clock = new AtomicLong();
     private QueueEngine engine(int limit, int cooldown) { return new QueueEngine(clock::get, limit, 100, cooldown); }
     private Track song(long id) { return new Track(id, "Synthetic track " + id, List.of("Test artist"), 180000, ""); }
+    @Test void rejectsOversizedTrackMetadataBeforeItEntersTheQueue() {
+        QueueEngine e = engine(3, 0); e.subscribe("a");
+        Track oversized = song(1);
+        oversized.name = "x".repeat(257);
+        assertThrows(IllegalArgumentException.class, () -> e.add("a", "A", oversized));
+    }
     @Test void historyOnlyContainsTracksThatStartedAndSurvivesRestartsOnce() {
         QueueEngine e = engine(3, 0); e.subscribe("a");
         e.add("a", "A", song(1)); e.selectNext(); e.skip();

@@ -173,7 +173,8 @@ final class ServerAccounts implements AutoCloseable {
             if (error != null || membership == null) membershipFailure(future, "unavailable", "Membership verification is temporarily unavailable. Please retry.");
             else if (request.shared() && (membership.status() != AccountMembership.Status.VALID || membership.expiresAt() <= clock.getAsLong())) {
                 if (membership.status() == AccountMembership.Status.NON_MEMBER || membership.status() == AccountMembership.Status.VALID) membershipFailure(future, "notMember", "An active music membership is required to share this account.");
-                else membershipFailure(future, "unavailable", "Membership verification failed. Please retry.");
+                else if (membership.status() == AccountMembership.Status.INVALID) membershipFailure(future, "invalid", "Login expired. Please log in again.");
+                else membershipFailure(future, "unavailable", "Membership verification is temporarily unavailable. Please retry.");
             } else if (slot.writing || !slot.generation.equals(request.generation()) || request.shared() && !canContribute(request.source())) {
                 membershipFailure(future, "changed", "The server music account has changed. Please refresh.");
             } else if (!beginCommit.getAsBoolean()) future.completeExceptionally(new CancellationException());

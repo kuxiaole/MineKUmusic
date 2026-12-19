@@ -11,6 +11,11 @@ import java.util.function.LongSupplier;
 /** All calls belong to the coordinator executor; no platform objects enter this class. */
 public final class QueueEngine {
     static final int HISTORY_LIMIT = 50;
+    private static final int MAX_TRACK_NAME = 256;
+    private static final int MAX_ARTISTS = 32;
+    private static final int MAX_ARTIST_NAME = 128;
+    private static final int MAX_COVER_URL = 2048;
+    private static final long MAX_TRACK_DURATION_MS = 24L * 60 * 60 * 1000;
     private static final String AUTOMATIC = "autoplay";
     public static final class RuleException extends IllegalArgumentException {
         public RuleException(String message) { super(message); }
@@ -64,6 +69,7 @@ public final class QueueEngine {
     }
     /** A paid request was validated and reserved before withdrawal, so disconnecting cannot discard it. */
     Entry addAccepted(String entryId, String id, String name, Track track) {
+        validateTrack(track);
         if (current != null && current.entryId.equals(entryId)) return current;
         for (Entry existing : queue) if (existing.entryId.equals(entryId)) return existing;
         if (automatic()) skip();
@@ -218,7 +224,14 @@ public final class QueueEngine {
         return entry;
     }
     static void validateTrack(Track track) {
-        if (track == null || track.durationMs <= 0 || track.name == null || track.artists == null || track.coverUrl == null)
+        if (track == null || track.durationMs <= 0 || track.durationMs > MAX_TRACK_DURATION_MS
+                || track.name == null || track.name.isBlank() || track.name.length() > MAX_TRACK_NAME
+                || track.artists == null || track.artists.size() > MAX_ARTISTS || track.coverUrl == null
+                || track.coverUrl.length() > MAX_COVER_URL)
+            throw new IllegalArgumentException("Invalid saved track");
+        if (track.name.chars().anyMatch(Character::isISOControl) || track.coverUrl.chars().anyMatch(Character::isISOControl)
+                || track.artists.stream().anyMatch(artist -> artist == null || artist.isBlank()
+                || artist.length() > MAX_ARTIST_NAME || artist.chars().anyMatch(Character::isISOControl)))
             throw new IllegalArgumentException("Invalid saved track");
         track.ref();
     }
