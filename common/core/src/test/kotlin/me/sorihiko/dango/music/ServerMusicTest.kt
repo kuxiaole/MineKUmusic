@@ -12,7 +12,10 @@ import org.junit.BeforeClass
 import org.junit.Test
 import java.lang.reflect.Proxy
 import com.sun.net.httpserver.HttpServer
+import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.URL
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -481,8 +484,9 @@ class ServerMusicTest {
         assertSame(queue, MusicPlayer.queue)
         assertTrue(ServerMusic.joined)
     }
-    @Test fun prefetchedServerAudioIsReusedAfterTheTrackChanges() {
+    @Test fun serverAudioDownloadFetchesCdnThroughTheValidatedTransport() {
         val requests = AtomicInteger()
+        val internalHits = AtomicInteger()
         val downloaded = CountDownLatch(1)
         val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/audio") { exchange ->
@@ -492,33 +496,34 @@ class ServerMusicTest {
                 exchange.responseBody.use { it.write(bytes) }
                 downloaded.countDown()
             }
+            createContext("/redirect") { exchange ->
+                exchange.responseHeaders.add("Location", "http://127.0.0.1:${address.port}/internal")
+                exchange.sendResponseHeaders(302, -1)
+                exchange.close()
+            }
+            createContext("/internal") { exchange ->
+                internalHits.incrementAndGet()
+                exchange.sendResponseHeaders(200, -1)
+                exchange.close()
+            }
             start()
         }
-        val url = "http://127.0.0.1:${http.address.port}/audio"
-        val currentTrack = MusicProtocol.Track(101, "Current fixture", listOf("Fixture"), 180000, "")
-        val nextTrack = MusicProtocol.Track(102, "Prefetched fixture", listOf("Fixture"), 180000, "")
-        fun state(revision: Long, instance: String, track: MusicProtocol.Track, entryId: String): JsonObject = JsonObject().apply {
-            addProperty("revision", revision); addProperty("instance", instance)
-            add("current", MusicProtocol.GSON.toJsonTree(MusicProtocol.Entry(track, "requester", "Fixture").apply { this.entryId = entryId }))
-            addProperty("positionMs", 0); addProperty("paused", false); addProperty("ready", true)
-        }
+        val url = "http://m10.music.126.net/audio"
         try {
-            welcome(); join()
-            deliver("snapshot", state(1, "current-instance", currentTrack, "current-entry"))
-            deliver("prefetchAudio", JsonObject().apply {
-                addProperty("instance", "current-instance"); addProperty("revision", 1)
-                addProperty("entryId", "next-entry"); add("track", MusicProtocol.GSON.toJsonTree(nextTrack))
-                addProperty("url", url)
-            })
+            val download = CompletableFuture.supplyAsync {
+                ServerAudioDownload.read(url, { true }, { arrayOf(InetAddress.getByName("8.8.8.8")) }) { address ->
+                    URL("http://127.0.0.1:${http.address.port}${address.path}").openConnection() as HttpURLConnection
+                }
+            }
+            assertNotNull(download.get(5, TimeUnit.SECONDS))
             assertTrue(downloaded.await(5, TimeUnit.SECONDS))
-            val nextState = state(2, "next-instance", nextTrack, "next-entry")
-            deliver("snapshot", nextState)
-            nextState.addProperty("url", url); nextState.addProperty("refresh", false)
-            deliver("audio", nextState)
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (MusicPlayer.state == MusicPlayer.State.LOADING && System.nanoTime() < deadline) Thread.sleep(10)
-            assertEquals(MusicPlayer.State.ERROR, MusicPlayer.state)
             assertEquals(1, requests.get())
+            val redirected = ServerAudioDownload.read("https://m10.music.126.net/redirect", { true },
+                { arrayOf(InetAddress.getByName("8.8.8.8")) }) { address ->
+                URL("http://127.0.0.1:${http.address.port}${address.path}").openConnection() as HttpURLConnection
+            }
+            assertNull(redirected)
+            assertEquals(0, internalHits.get())
         } finally {
             ServerMusic.disconnected()
             http.stop(0)

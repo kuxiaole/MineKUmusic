@@ -2,15 +2,26 @@ package me.sorihiko.dango.music
 
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.URI
 import java.net.URL
+import java.util.Locale
 
 /** Channel audio never inherits the player's personal NetEase credentials. */
 internal object ServerAudioDownload {
-    fun read(address: String, active: () -> Boolean): ByteArray? {
-        var url = URL(address)
+    private val cdnDomains = listOf("music.126.net", "music.163.com", "qqmusic.qq.com", "tc.qq.com")
+
+    fun read(address: String, active: () -> Boolean): ByteArray? =
+        read(address, active, { InetAddress.getAllByName(it) }) { it.openConnection() as HttpURLConnection }
+
+    internal fun read(address: String, active: () -> Boolean,
+                      lookup: (String) -> Array<InetAddress>, connect: (URL) -> HttpURLConnection): ByteArray? {
+        var url = approved(address, lookup) ?: return null
         repeat(6) {
-            if (!active() || url.protocol !in listOf("http", "https")) return null
-            val connection = url.openConnection() as HttpURLConnection
+            if (!active()) return null
+            val connection = connect(url)
             try {
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 8000
@@ -18,7 +29,7 @@ internal object ServerAudioDownload {
                 connection.setRequestProperty("User-Agent", "Mozilla/5.0")
                 val status = connection.responseCode
                 if (status in 300..399) {
-                    url = URL(url, connection.getHeaderField("Location") ?: return null)
+                    url = redirect(url, connection.getHeaderField("Location") ?: return null, lookup) ?: return null
                     return@repeat
                 }
                 if (status !in 200..299) return null
@@ -36,5 +47,53 @@ internal object ServerAudioDownload {
             } finally { connection.disconnect() }
         }
         return null
+    }
+
+    internal fun redirect(current: URL, location: String,
+                          lookup: (String) -> Array<InetAddress> = { InetAddress.getAllByName(it) }): URL? =
+        try { approved(URL(current, location).toExternalForm(), lookup) } catch (_: Exception) { null }
+
+    internal fun approved(address: String,
+                          lookup: (String) -> Array<InetAddress> = { InetAddress.getAllByName(it) }): URL? {
+        if (address.length > 8192 || address.any { it.isISOControl() || it == '\\' }) return null
+        return try {
+            val uri = URI(address)
+            val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+            if (scheme != "https" && scheme != "http" || uri.userInfo != null) return null
+            val host = uri.host?.lowercase(Locale.ROOT)?.removeSuffix(".") ?: return null
+            if (uri.port != -1 && uri.port != if (scheme == "https") 443 else 80) return null
+            if (cdnDomains.none { host == it || host.endsWith(".$it") }) return null
+            val resolved = lookup(host)
+            if (resolved.isEmpty() || resolved.any { !isPublicAddress(it) }) return null
+            uri.toURL()
+        } catch (_: Exception) { null }
+    }
+
+    private fun isPublicAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress
+            || address.isSiteLocalAddress || address.isMulticastAddress) return false
+        val bytes = address.address
+        if (address is Inet4Address) {
+            val a = bytes[0].toInt() and 0xff
+            val b = bytes[1].toInt() and 0xff
+            val c = bytes[2].toInt() and 0xff
+            return when {
+                a == 0 || a >= 240 || a == 100 && b in 64..127 || a == 192 && b == 0 && c == 0 -> false
+                a == 192 && b == 0 && c == 2 || a == 192 && b == 168 -> false
+                a == 198 && b in 18..19 || a == 198 && b == 51 && c == 100 -> false
+                a == 203 && b == 0 && c == 113 -> false
+                else -> true
+            }
+        }
+        if (address is Inet6Address) {
+            val first = bytes[0].toInt() and 0xff
+            val second = bytes[1].toInt() and 0xff
+            if (first and 0xfe == 0xfc) return false
+            if (first == 0x20 && second == 0x01 && bytes[2].toInt() == 0x0d && bytes[3].toInt() == 0xb8) return false
+            if (first == 0x00 && second == 0x64 && bytes[2].toInt() and 0xff == 0xff && bytes[3].toInt() and 0xff == 0x9b) return false
+            val mapped = (0..9).all { bytes[it].toInt() == 0 } && bytes[10].toInt() == -1 && bytes[11].toInt() == -1
+            if (mapped) return isPublicAddress(InetAddress.getByAddress(bytes.copyOfRange(12, 16)))
+        }
+        return true
     }
 }

@@ -7,7 +7,7 @@ import org.junit.Test
 
 class QqPlaybackTest {
     private fun json(value: String) = JsonParser().parse(value).asJsonObject
-    private fun data(rows: String) = json("""{"sip":["https://fixture.invalid/"],"midurlinfo":[$rows]}""")
+    private fun data(rows: String) = json("""{"sip":["https://isure.stream.qqmusic.qq.com/"],"midurlinfo":[$rows]}""")
     private val track get() = QqApi.parseTrack(json("""{"mid":"songMid","file":{"media_mid":"mediaMid"},"name":"Fixture"}"""))!!
 
     @Test fun defaultServerRequestPrefersHighQualityAndFallsBackToStandard() {
@@ -22,7 +22,7 @@ class QqPlaybackTest {
                 })
             }
         }
-        assertEquals("https://fixture.invalid/M500mediaMid.mp3", playback.resolve(track, null)!!.url)
+        assertEquals("https://isure.stream.qqmusic.qq.com/M500mediaMid.mp3", playback.resolve(track, null)!!.url)
     }
 
     @Test fun losslessUsesFlacWhenAvailableAndMp3WhenMissing() {
@@ -40,7 +40,7 @@ class QqPlaybackTest {
                 }
             }
             val file = if (flacAvailable) "F000mediaMid.flac" else "M800mediaMid.mp3"
-            assertEquals("https://fixture.invalid/" + file, playback.resolve(track, null, AudioQuality.LOSSLESS)!!.url)
+            assertEquals("https://isure.stream.qqmusic.qq.com/" + file, playback.resolve(track, null, AudioQuality.LOSSLESS)!!.url)
         }
     }
 
@@ -54,5 +54,13 @@ class QqPlaybackTest {
                 assertNull(playback.parse(data("""{"purl":"$file",$marker}"""), true))
             }
         }
+    }
+
+    @Test fun parserRejectsPlaybackHostsOutsideQqMusicCdn() {
+        val fallback = QqPlayback().parse(json("""{"sip":["http://127.0.0.1/"],"midurlinfo":[{"purl":"M500mediaMid.mp3"}]}"""))!!
+        assertTrue(fallback.url.startsWith("https://isure.stream.qqmusic.qq.com/"))
+        assertNull(QqPlayback().parse(json("""{"sip":["https://attacker.invalid/"],"midurlinfo":[{"purl":"https://attacker.invalid/M500mediaMid.mp3"}]}""")))
+        assertEquals("https://streamoc.music.tc.qq.com/M500mediaMid.mp3", QqPlayback().parse(json(
+            """{"sip":["https://streamoc.music.tc.qq.com/"],"midurlinfo":[{"purl":"https://streamoc.music.tc.qq.com/M500mediaMid.mp3"}]}"""))!!.url)
     }
 }

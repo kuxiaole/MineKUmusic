@@ -51,6 +51,7 @@ public final class MusicServer implements AutoCloseable {
             new ArrayBlockingQueue<>(64), r -> new Thread(r, "Dango-Search"));
     private final ExecutorService disk = Executors.newSingleThreadExecutor(r -> new Thread(r, "Dango-State"));
     private final Map<UUID, MusicProtocol.Assembler> decoders = new ConcurrentHashMap<>();
+    private final MusicIngressGate ingress = new MusicIngressGate();
     private final Map<UUID, Session> sessions = new HashMap<>();
     // Owned exclusively by the queue executor; one search per sender, expired or removed on disconnect.
     private final Map<UUID, ChatSearch> chatSearches = new HashMap<>();
@@ -157,14 +158,25 @@ public final class MusicServer implements AutoCloseable {
         }), 0, 1, TimeUnit.SECONDS);
     }
     public void receive(Peer peer, byte[] bytes) {
-        if (closed.get() || !peer.use()) return;
+        if (closed.get() || !peer.use() || !ingress.acceptFrame(peer.id(), bytes.length)) return;
         try {
             JsonObject message = decoders.computeIfAbsent(peer.id(), id -> new MusicProtocol.Assembler()).accept(bytes);
-            if (message != null) submit(() -> handle(peer, message));
-        } catch (Exception e) { decoders.remove(peer.id()); tell(peer.id(), "protocol.invalid"); }
+            if (message != null && ingress.reserveMessage()) {
+                try {
+                    owner.execute(() -> {
+                        try { guarded(() -> handle(peer, message)); }
+                        finally { ingress.releaseMessage(); }
+                    });
+                } catch (RejectedExecutionException ignored) { ingress.releaseMessage(); }
+            }
+        } catch (Exception e) {
+            decoders.remove(peer.id());
+            if (ingress.shouldNotifyInvalid(peer.id())) tell(peer.id(), "protocol.invalid");
+        }
     }
     public void disconnect(UUID id) {
         decoders.remove(id);
+        ingress.remove(id);
         submit(() -> {
             sessions.remove(id); chatSearches.remove(id);
             logins.cancel(id, "", "");
@@ -1016,7 +1028,7 @@ public final class MusicServer implements AutoCloseable {
             persist(true); sessions.clear(); chatSearches.clear(); requests.clear(); receipts.clear();
             disk.execute(() -> termination.complete(null)); disk.shutdown();
         });
-        owner.shutdown(); accounts.close(); logins.close(); provider.close(); searches.shutdownNow(); io.shutdownNow(); decoders.clear();
+        owner.shutdown(); accounts.close(); logins.close(); provider.close(); searches.shutdownNow(); io.shutdownNow(); decoders.clear(); ingress.close();
     }
     public CompletionStage<Void> termination() { return termination; }
 }

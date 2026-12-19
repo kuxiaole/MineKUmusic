@@ -84,6 +84,7 @@ class QqPlayback @JvmOverloads constructor(private val transport: (JsonObject, N
 
     @JvmOverloads fun parse(data: JsonObject, allowLossless: Boolean = false): SourceAudio? {
         val hosts = data.array("sip").mapNotNull { it.takeIf { it.isJsonPrimitive }?.asString }
+            .filter(::isQqMusicHost)
         for (item in data.array("midurlinfo")) {
             val row = item.takeIf { it.isJsonObject }?.asJsonObject ?: continue
             if (row.has("result") && row.number("result") != 0L) continue
@@ -97,12 +98,17 @@ class QqPlayback @JvmOverloads constructor(private val transport: (JsonObject, N
                     .mapNotNull { host -> try { URL(URL(host),path).toString() } catch (_: Exception) { null } }
             for (candidate in candidates) {
                 val uri = try { URI(candidate) } catch (_: Exception) { continue }
-                if (uri.scheme !in listOf("https","http") || uri.host.isNullOrEmpty() || uri.userInfo != null ||
+                if (uri.scheme !in listOf("https","http") || !isQqMusicHost(uri.host.orEmpty()) || uri.userInfo != null ||
                     !(uri.path.orEmpty().endsWith(".mp3",true) || (allowLossless && uri.path.orEmpty().endsWith(".flac",true)))) continue
                 return SourceAudio(candidate,false)
             }
         }
         return null
+    }
+    private fun isQqMusicHost(host: String): Boolean {
+        val normalized = host.lowercase().removeSuffix(".")
+        return normalized == "qqmusic.qq.com" || normalized.endsWith(".qqmusic.qq.com")
+            || normalized == "tc.qq.com" || normalized.endsWith(".tc.qq.com")
     }
     private fun validMid(mid: String) = mid.matches(Regex("[A-Za-z0-9]{1,64}"))
 }

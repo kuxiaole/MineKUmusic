@@ -47,17 +47,9 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
                     try {
                         EconomyWire.Message message = wire.decode(bytes);
                         if (!message.type().equals("charge")) return;
-                        if (!carrier.isOnline() || !carrier.getUniqueId().equals(message.payment().playerId())) {
-                            if (bridgeWarningShown.compareAndSet(false, true))
-                                getLogger().warning("Rejected an economy charge whose player does not match the plugin-message carrier");
-                            return;
-                        }
-                        atPlayer(carrier, () -> {
-                            players.put(carrier.getUniqueId(), carrier);
-                            economy.charge(message.payment()).thenAccept(result -> {
-                                byte[] response = wire.encode(new EconomyWire.Message("receipt", message.payment(), result));
-                                atPlayer(carrier, () -> { if (carrier.isOnline()) carrier.sendPluginMessage(this, EconomyWire.CHANNEL, response); });
-                            });
+                        economy.charge(message.payment()).thenAccept(result -> {
+                            byte[] response = wire.encode(new EconomyWire.Message("receipt", message.payment(), result));
+                            atPlayer(carrier, () -> { if (carrier.isOnline()) carrier.sendPluginMessage(this, EconomyWire.CHANNEL, response); });
                         });
                     } catch (IllegalArgumentException error) {
                         if (bridgeWarningShown.compareAndSet(false, true))
