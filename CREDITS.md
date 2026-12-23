@@ -55,6 +55,7 @@ DangoMusic 原有 `MusicScreen.kt` 注释注明播放器排版参考 MuoniumPlay
 | JLayer | MP3 解码 | LGPL-2.1 |
 | JOrbis | Ogg Vorbis 解码 | LGPL-2.1 |
 | ZXing | 登录二维码 | Apache-2.0 |
+| bStats Bukkit、Velocity | 后端与代理插件使用统计 | MIT |
 | Kotlin 标准库 | 客户端及共享音源运行时 | Apache-2.0 |
 | Gson | JSON 数据处理 | Apache-2.0 |
 

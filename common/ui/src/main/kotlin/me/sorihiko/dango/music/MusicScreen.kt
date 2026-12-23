@@ -150,11 +150,7 @@ class MusicScreen(
 
     internal fun go(p: Page) {
         tracks.clearFilter()
-        ScreenState.page = p
-        ScreenState.libraryMode = false
-        ScreenState.backPage = null
-        ScreenState.trail.clear()
-        ScreenState.artist = null
+        ScreenState.resetNavigation(p)
         tracks.resetScroll()
         grid.resetScroll()
         home.resetScroll()
@@ -349,6 +345,7 @@ class MusicScreen(
         }
         val scale = min(platform.windowWidth / 1280f, platform.windowHeight / 800f).coerceAtLeast(0.5f)
         ui.scale = scale
+        ui.fontScale = module.menuFontSize.value / 100f
         ui.lw = platform.windowWidth / scale
         ui.lh = platform.windowHeight / scale
         ui.mx = (platform.mouseX / scale).toInt()

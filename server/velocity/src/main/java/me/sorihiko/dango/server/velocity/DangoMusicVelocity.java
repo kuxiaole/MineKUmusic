@@ -13,6 +13,7 @@ import me.sorihiko.dango.protocol.MusicProtocol;
 import me.sorihiko.dango.server.*;
 import net.kyori.adventure.text.Component;
 import com.velocitypowered.api.permission.Tristate;
+import org.bstats.velocity.Metrics;
 import org.slf4j.Logger;
 import java.nio.file.Path;
 import java.util.*;
@@ -20,16 +21,21 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @Plugin(id = "minekumusic", name = "MineKUmusic", version = PluginVersion.VALUE, authors = {"\u5c0f\u4e50 (MineKUmusic)", "Sorihiko (DangoMusic)"})
 public final class DangoMusicVelocity implements MusicServer.Endpoint {
+    private static final int BSTATS_PLUGIN_ID = 36230;
     private final ProxyServer proxy;
     private final Logger logger;
     private final Path directory;
+    private final Metrics.Factory metricsFactory;
+    private volatile Metrics metrics;
     private final MinecraftChannelIdentifier channel = MinecraftChannelIdentifier.from(MusicProtocol.CHANNEL);
     private volatile MusicServer music;
     private MusicMessages messages() { MusicServer current = music; return current == null ? MusicMessages.defaults() : current.messages(); }
     private EconomyService economy = EconomyService.UNAVAILABLE;
     private final AtomicBoolean bridgeWarningShown = new AtomicBoolean();
-    @Inject public DangoMusicVelocity(ProxyServer proxy, Logger logger, @DataDirectory Path directory) {
+    @Inject public DangoMusicVelocity(ProxyServer proxy, Logger logger, @DataDirectory Path directory,
+                                     Metrics.Factory metricsFactory) {
         this.proxy = proxy; this.logger = logger; this.directory = directory;
+        this.metricsFactory = metricsFactory;
     }
     @Subscribe public void initialize(ProxyInitializeEvent event) {
         try {
@@ -55,7 +61,16 @@ public final class DangoMusicVelocity implements MusicServer.Endpoint {
                     return current == null || peer == null ? List.of() : current.suggest(peer, invocation.arguments(), MusicCommands.Mode.VELOCITY);
                 }
             });
-        } catch (Exception e) { logger.error("Could not start MineKUmusic", e); shutdown(null); }
+        } catch (Exception e) {
+            logger.error("Could not start MineKUmusic", e);
+            shutdown(null);
+            return;
+        }
+        try {
+            metrics = metricsFactory.make(this, BSTATS_PLUGIN_ID);
+        } catch (RuntimeException | LinkageError e) {
+            logger.warn("Could not start bStats; continuing without metrics", e);
+        }
     }
     private boolean allowed(Player player, String node) { return player.getPermissionValue(node) != Tristate.FALSE; }
     private MusicServer.Peer peer(Player player) {
@@ -105,6 +120,8 @@ public final class DangoMusicVelocity implements MusicServer.Endpoint {
     }
     @Override public void log(String message, Throwable error) { logger.warn(message, error); }
     @Subscribe public void shutdown(ProxyShutdownEvent event) {
+        Metrics currentMetrics = metrics; metrics = null;
+        if (currentMetrics != null) currentMetrics.shutdown();
         MusicServer current = music; music = null; if (current != null) current.close();
         economy.close();
         proxy.getChannelRegistrar().unregister(VelocityEconomy.CHANNEL);

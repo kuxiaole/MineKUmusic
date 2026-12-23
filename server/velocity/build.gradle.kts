@@ -1,5 +1,6 @@
 val velocityApi = "com.velocitypowered:velocity-api:4.3.0"
 dependencies {
+    implementation("org.bstats:bstats-velocity:3.2.1")
     compileOnly(velocityApi)
     annotationProcessor(velocityApi)
     testImplementation(velocityApi)

@@ -84,7 +84,7 @@ public final class MusicServer implements AutoCloseable {
         final Set<String> pending = new HashSet<>();
         long window; int messages;
         Quote quote;
-        boolean greeted, chatJoin, multiSource, serverLogin, accountSharing, compactSnapshots, paymentStatus;
+        boolean greeted, chatJoin, openMenu, multiSource, serverLogin, accountSharing, compactSnapshots, paymentStatus;
         long accountsSent = -1;
         Peer peer;
         Session(Peer peer) { this.peer = peer; }
@@ -198,6 +198,7 @@ public final class MusicServer implements AutoCloseable {
             session.greeted = true;
             session.peer = peer;
             session.chatJoin = bool(body, "chatJoin", false);
+            session.openMenu = bool(body, "openMenu", false);
             session.multiSource = bool(body, "multiSource", false);
             session.serverLogin = bool(body, "serverLogin", false);
             session.accountSharing = bool(body, "accountSharing", false);
@@ -811,6 +812,15 @@ public final class MusicServer implements AutoCloseable {
                 if (!MusicCommands.known(cmd, mode)) throw messages.failure("command.unknown");
                 if (!MusicCommands.allowed(peer, cmd, mode)) throw messages.failure("command.denied");
                 switch (cmd) {
+                    case "open" -> {
+                        if (args.length != 1) throw messages.failure("command.usage", "usage", MusicCommands.usage(messages, cmd));
+                        Session session = sessions.get(peer.id());
+                        if (session == null || !session.greeted) { tell(peer.id(), "join.client-missing"); return; }
+                        if (!session.openMenu) { tell(peer.id(), "open.client-update"); return; }
+                        JsonObject body = new JsonObject();
+                        body.addProperty("epoch", epoch);
+                        send(peer.id(), "openMenu", "", body);
+                    }
                     case "join" -> {
                         if (args.length != 1) throw messages.failure("command.usage", "usage", MusicCommands.usage(messages, cmd));
                         joinFromChat(peer);

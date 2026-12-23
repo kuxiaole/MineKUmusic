@@ -1,4 +1,4 @@
-param([switch]$Offline, [switch]$PackageOnly, [switch]$IncludeLegacy)
+param([switch]$Offline, [switch]$PackageOnly, [switch]$Preview)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -6,8 +6,22 @@ $root = $PSScriptRoot
 $version = (ConvertFrom-StringData (Get-Content -LiteralPath "$root/version.properties" -Raw -Encoding UTF8)).version
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version.properties' }
 $dist = Join-Path $root 'dist'
+if ($Preview) { $dist = Join-Path $dist 'preview' }
 $release = Join-Path $dist "release-v$version"
 $utf8 = [Text.UTF8Encoding]::new($false)
+$targets = @(Get-Content -LiteralPath "$root/modern26/targets.txt" -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if (!$targets.Count -or ($targets | Group-Object | Where-Object Count -gt 1)) { throw 'Empty or duplicate client targets' }
+foreach ($target in $targets) {
+    if ($target -cnotmatch '^26\.\d+(\.\d+)?-(fabric|neoforge)$') { throw "Unsupported channel target: $target" }
+}
+
+# Do not merge a new build into a previous release containing discontinued clients.
+if (Test-Path -LiteralPath $release) {
+    $expected = @($targets | ForEach-Object { "MineKUmusic-$version+$_.jar" }) +
+        @("MineKUmusic-server-$version.jar", "MineKUmusic-server-$version-velocity.jar")
+    $extra = Get-ChildItem -LiteralPath $release -File -Filter '*.jar' | Where-Object { $_.Name -notin $expected }
+    if ($extra) { throw "Unrelated JARs in $release. Use -Preview or a new release version." }
+}
 
 function Resolve-BuildJdk([int]$major) {
     $override = [Environment]::GetEnvironmentVariable("DANGO_JDK$major")
@@ -24,27 +38,26 @@ function Resolve-BuildJdk([int]$major) {
     throw "Set DANGO_JDK$major to a JDK $major installation."
 }
 
-function Invoke-GradleBuild($wrapper, $project, $major, $tasks) {
-    $env:JAVA_HOME = Resolve-BuildJdk $major
+function Invoke-GradleBuild($project, $tasks) {
     $options = @('-p', "$root/$project", '--console=plain', "-Dorg.gradle.java.home=$env:JAVA_HOME")
     if ($Offline) { $options += '--offline' }
-    & "$root/$wrapper/gradlew.bat" @options @tasks
+    & "$root/modern26/gradlew.bat" @options @tasks
     if ($LASTEXITCODE -ne 0) { throw "$project build failed ($LASTEXITCODE)" }
 }
 
 if (!$PackageOnly) {
     $previousJava = $env:JAVA_HOME
     try {
-        if ($IncludeLegacy) { Invoke-GradleBuild legacy legacy 8 @('build') }
-        Invoke-GradleBuild modern modern 21 @('build')
-        Invoke-GradleBuild modern26 modern26 25 @('build')
-        Invoke-GradleBuild modern26 server 25 @('build', ':common:sources:test', ':common:core:test', ':common:ui:test')
+        $env:JAVA_HOME = Resolve-BuildJdk 25
+        Invoke-GradleBuild modern26 @('build')
+        Invoke-GradleBuild server @('build', ':common:sources:test', ':common:core:test', ':common:ui:test')
     } finally { $env:JAVA_HOME = $previousJava }
 }
 
-function Read-JarEntry($file, $name) {
+function Read-JarEntry($file, $name, $requiredClass) {
     $jar = [IO.Compression.ZipFile]::OpenRead($file)
     try {
+        if ($requiredClass -and !$jar.GetEntry($requiredClass)) { throw "Missing $requiredClass in $file" }
         $entry = $jar.GetEntry($name)
         if (!$entry) { throw "Missing $name in $file" }
         $reader = [IO.StreamReader]::new($entry.Open())
@@ -52,15 +65,13 @@ function Read-JarEntry($file, $name) {
     } finally { $jar.Dispose() }
 }
 
-$jars = foreach ($project in 'modern', 'modern26') {
-    $targets = Get-ChildItem -LiteralPath "$root/$project/versions" -Directory
-    if (!$targets) { throw "No targets for $project" }
-    foreach ($target in $targets) {
-        $file = "$($target.FullName)/build/libs/MineKUmusic-$version+$($target.Name).jar"
-        $meta = ConvertFrom-StringData (Read-JarEntry $file 'dangomusic-build.properties')
-        if ($meta.version -ne $version -or $meta.target -ne $target.Name) { throw "Wrong version or target in $file" }
-        $file
-    }
+$jars = foreach ($target in $targets) {
+    $file = "$root/modern26/versions/$target/build/libs/MineKUmusic-$version+$target.jar"
+    $loader = $target.Split('-')[1]
+    $payload = "me/sorihiko/dango/$loader/ServerMusicPayload.class"
+    $meta = ConvertFrom-StringData (Read-JarEntry $file 'dangomusic-build.properties' $payload)
+    if ($meta.version -ne $version -or $meta.target -ne $target) { throw "Wrong version or target in $file" }
+    $file
 }
 $plugin = "$root/server/build/libs/MineKUmusic-server-$version.jar"
 $proxy = "$root/server/build/libs/MineKUmusic-server-$version-velocity.jar"
@@ -75,7 +86,6 @@ if ((Read-JarEntry $proxy 'velocity-plugin.json' | ConvertFrom-Json).version -ne
 $stage = Join-Path $dist ".release-$version-$([guid]::NewGuid())"
 New-Item -Path $stage -ItemType Directory -Force | Out-Null
 foreach ($file in @($jars) + @($plugin, $proxy)) { Copy-Item -LiteralPath $file -Destination $stage }
-if ($IncludeLegacy) { Copy-Item -LiteralPath "$root/legacy/build/libs/DangoMusic-$version+1.8.9.jar" -Destination $dist }
 Copy-Item -LiteralPath "$root/docs/CHANGELOG-MineKUmusic-$version.md" -Destination "$stage/RELEASE-NOTES.md"
 $install = [IO.File]::ReadAllText("$root/docs/INSTALL.txt").Replace('@VERSION@', $version)
 [IO.File]::WriteAllText("$stage/INSTALL.txt", $install, $utf8)

@@ -21,6 +21,17 @@ class MusicCommandsTest {
         assertFalse(allowed(admin, "diagnose", Mode.BRIDGE)); assertFalse(allowed(admin, "history", Mode.BRIDGE));
     }
 
+    @Test void openMenuIsAPlayerOnlyCommandOnTheChannelHost() {
+        var denied = new MusicServer.Peer(UUID.randomUUID(), "Denied", false, false, false, false);
+        for (Mode mode : List.of(Mode.FOLIA, Mode.VELOCITY)) {
+            assertEquals(List.of("open"), suggest(listener, mode, new String[]{"op"}, Snapshot.EMPTY));
+            assertFalse(allowed(admin, "open", mode));
+            assertFalse(allowed(denied, "open", mode));
+            assertTrue(help(listener, mode, "open").stream().map(MusicChat::plain).anyMatch(line -> line.contains("打开音乐主菜单")));
+        }
+        assertFalse(allowed(listener, "open", Mode.BRIDGE));
+    }
+
     @Test void completionUsesPermissionsPrefixesAndArgumentPosition() {
         assertEquals(List.of("join"), suggest(listener, Mode.FOLIA, new String[]{"jo"}, Snapshot.EMPTY));
         assertEquals(List.of("join"), suggest(listener, Mode.VELOCITY, new String[]{"help", "jo"}, Snapshot.EMPTY));

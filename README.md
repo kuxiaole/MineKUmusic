@@ -25,10 +25,10 @@
 | Minecraft 版本 | 加载器 | 可用功能 |
 | --- | --- | --- |
 | 26.1.2、26.2、26.3、26.4 | Fabric、NeoForge | 个人音乐、全服频道 |
-| 1.21.1、1.21.10、1.21.11 | Fabric、NeoForge | 个人音乐 |
-| 1.20.1 | Fabric、Forge | 个人音乐 |
 
-1. 从 [Releases](https://github.com/kuxiaole/MineKUmusic/releases/latest) 选择与游戏版本和加载器匹配的 **一个** 客户端 JAR。例如，26.3 Fabric 对应 `MineKUmusic-1.9.1+26.3-fabric.jar`。
+只维护支持全服频道的客户端。1.20.1、1.21.1、1.21.10、1.21.11 仅支持个人音乐，已停止更新，仍可从 [v1.9.2](https://github.com/kuxiaole/MineKUmusic/releases/tag/v1.9.2) 下载。
+
+1. 从 [Releases](https://github.com/kuxiaole/MineKUmusic/releases/latest) 选择与游戏版本和加载器匹配的 **一个** 客户端 JAR。例如，26.3 Fabric 对应 `MineKUmusic-1.9.3+26.3-fabric.jar`。
 2. 关闭游戏，将 JAR 放进当前游戏实例的 `mods` 目录。Fabric 还需安装对应版本的 Fabric API。移除旧版 MineKUmusic 或 DangoMusic，避免重复加载。
 3. 启动游戏，按 <kbd>M</kbd> 打开播放器。26.x 客户端使用 Java 25。若按键冲突，可在游戏按键设置中改键。
 
@@ -40,6 +40,7 @@
 
 | 想做什么 | 在哪里操作 |
 | --- | --- |
+| 调整菜单字号 | 打开 **设置 → 通用 → 界面 → 菜单字号**，拖动滑块或点击百分比输入 80 到 120，默认 100%。调整会自动保存，不影响游戏内悬浮歌词。 |
 | 看歌词 | 点击首页封面或底部播放栏的歌名，展开正在播放页。歌曲支持时可显示逐字歌词和翻译。想在游戏画面里看歌词，可在设置中开启 **三维歌词** 或 **驾驶舱歌词**。 |
 | 调整音质和听感 | 在播放栏切换音质、打开 10 段均衡器，或调整速度和音调。个人播放支持 0.5 至 2 倍速。 |
 | 让音乐随游戏环境变化 | 在 **设置 → 播放设置** 开启环境音效，水下、建筑内部和不同天气会影响听感。 |
@@ -79,6 +80,7 @@
 
 | 指令 | 用途 |
 | --- | --- |
+| `/music open` | 打开播放器首页，不切换频道。需要服务器和 26.x 客户端都支持该指令。 |
 | `/music join` | 加入当前频道 |
 | `/music search 夜航` | 在网易云音乐搜索，点击聊天结果发起点歌 |
 | `/music search qq 夜航` | 改用 QQ 音乐搜索 |
@@ -95,8 +97,8 @@
 
 | 部署方式 | 安装文件 | 频道由谁管理 |
 | --- | --- | --- |
-| 独立 Paper 或 Folia | `MineKUmusic-server-1.9.1.jar` | 当前服务器 |
-| Velocity 群组服 | `MineKUmusic-server-1.9.1-velocity.jar` | 代理统一管理队列和播放进度 |
+| 独立 Paper 或 Folia | `MineKUmusic-server-1.9.3.jar` | 当前服务器 |
+| Velocity 群组服 | `MineKUmusic-server-1.9.3-velocity.jar` | 代理统一管理队列和播放进度 |
 
 独立服支持 Paper 26.1.2、26.2、26.3、26.4 和 Folia 26.1.2、26.2、26.3。Velocity 免费模式只需安装代理插件。开启收费时，每个后端还需安装服务端 JAR 并启用经济桥接，详见 [点歌收费与交易恢复](SERVER-MUSIC.md#点歌收费)。
 
@@ -104,6 +106,7 @@
 - **调整点歌规则**　在 `config.properties` 中设置队列上限、冷却时间和费用。收费默认关闭，启用时需配置 Vault 兼容的经济插件。查看 [配置示例](config.properties.example)。
 - **设置空闲歌单**　配置 `idle-playlist` 和 `idle-delay-seconds`。有听众且队列空闲时循环播放，玩家点歌成功后优先播放。详见 [空闲自动播放](SERVER-MUSIC.md#空闲自动播放)。
 - **管理频道**　参照 [消息示例](messages.properties.example) 修改 `messages.properties` 中的聊天文案和配色。用 `/music reload` 重载常用配置，用 `/music diagnose` 检查队列、账号和未决交易。群组服在代理端管理。
+- **使用统计**　Paper / Folia 后端（含经济桥接模式）和 Velocity 代理分别通过 bStats 统计插件版本、在线人数和运行环境等基础信息，不上报歌单、音乐账号或交易记录。要关闭统计，请在后端的 `plugins/bStats/config.yml` 中设置 `enabled: false`，在代理的 `plugins/bStats/config.txt` 中设置 `enabled=false`，再重启对应服务。每个开关对该服务上使用 bStats 的所有插件生效。
 
 升级前请停服并备份完整插件数据目录，保留 `server-id`、账号、队列及 `payments.json`、`payments.jsonl`（如存在）。群组服同时更新代理与后端。详见 [服主指南](SERVER-MUSIC.md)。
 
@@ -112,13 +115,13 @@
 <details>
 <summary>Windows 一键打包与跨平台 Gradle 命令</summary>
 
-Windows 安装 JDK 21 和 25 后，在仓库根目录运行以下命令。可通过 `DANGO_JDK21`、`DANGO_JDK25` 指定 JDK 目录。
+Windows 安装 JDK 25 后，在仓库根目录运行以下命令。可通过 `DANGO_JDK25` 指定 JDK 目录。
 
 ```powershell
 .\build-all.bat
 ```
 
-脚本运行测试，在 `dist` 下生成客户端、插件、完整 ZIP 和 SHA-256 清单。依赖已缓存时可加 `-Offline`。`-PackageOnly` 只校验和打包已有产物。`-IncludeLegacy` 需要额外安装 JDK 8，单独构建 1.8.9 客户端，不放入发行 ZIP。
+脚本只构建 [全服频道客户端](modern26/targets.txt) 和两款服务端插件，运行测试后在 `dist` 下生成 JAR、完整 ZIP 和 SHA-256 清单。依赖已缓存时可加 `-Offline`。`-PackageOnly` 只校验和打包已有产物。若本地已有包含旧客户端的同版本发行目录，用 `-Preview` 将结果写到 `dist/preview`，避免覆盖历史包。
 
 Linux 或 macOS 可在仓库根目录使用 Java 25 构建指定的 26.x 客户端和服务端。以下以 26.3 为例。
 

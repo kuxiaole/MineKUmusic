@@ -22,6 +22,8 @@ import me.sorihiko.dango.music.NeteaseApi
 import me.sorihiko.dango.music.MusicSources
 import me.sorihiko.dango.music.MusicSource
 import me.sorihiko.dango.music.SystemMedia
+import me.sorihiko.dango.musicui.Page
+import me.sorihiko.dango.musicui.ScreenState
 import me.sorihiko.dango.platform.Keys
 import me.sorihiko.dango.platform.allowedPlayerKey
 import me.sorihiko.dango.platform.PlayerAction
@@ -92,6 +94,9 @@ class NeteaseMusicModule : Module() {
     @ModuleValue("Language", "Choose the player interface language")
     // -1：尚未根据游戏语言初始化。早期 Fabric 入口处 Options 可能仍为空。
     private val language = IntValue(-1, 1, -1)
+
+    @ModuleValue("Menu font size", "Adjust player menu text without changing HUD lyrics")
+    val menuFontSize = IntValue(80, 120, 100)
 
     @ModuleValue("Reduced channel motion", "Fade channel tabs without sliding")
     val reducedChannelMotion = BooleanValue(false)
@@ -378,7 +383,12 @@ class NeteaseMusicModule : Module() {
         val down = try { platform.isKeyDown(openKey.value) } catch (_: Exception) { false }
         val open = down && !wasDown && (inGame || platform.inMainMenu)
         wasDown = down
-        if (open || inGame && (ServerMusic.pendingRequest != null || ServerMusic.serverLogin != null)) platform.openMusicScreen()
+        val openHome = inGame && ServerMusic.consumeMenuRequest()
+        if (openHome) {
+            ScreenState.nowPlaying = false
+            ScreenState.resetNavigation(Page.HOME)
+        }
+        if (open || openHome || inGame && (ServerMusic.pendingRequest != null || ServerMusic.serverLogin != null)) platform.openMusicScreen()
 
         for ((key, action) in hotkeys) {
             val code = key.value

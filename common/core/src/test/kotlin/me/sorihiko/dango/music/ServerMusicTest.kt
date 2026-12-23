@@ -259,6 +259,27 @@ class ServerMusicTest {
         val hellos = sent.filter { it.get("type").asString == "hello" }
         assertEquals(2, hellos.size); assertTrue(hellos.all { it.getAsJsonObject("body").get("chatJoin").asBoolean })
     }
+    @Test fun openMenuIsOneShotAndCannotSurviveBackendChanges() {
+        welcome()
+        assertTrue(sent.first().getAsJsonObject("body")["openMenu"].asBoolean)
+        sent.clear()
+        fun request(epoch: String) = deliver("openMenu", JsonObject().apply { addProperty("epoch", epoch) })
+        request("old")
+        assertFalse(ServerMusic.consumeMenuRequest())
+        repeat(2) { request("first") }
+        assertTrue(ServerMusic.consumeMenuRequest())
+        assertFalse(ServerMusic.consumeMenuRequest())
+        assertTrue(sent.isEmpty())
+        assertFalse(ServerMusic.joined)
+        request("first")
+        ServerMusic.configurationPhase()
+        request("first")
+        assertFalse(ServerMusic.consumeMenuRequest())
+        welcome("new")
+        request("new")
+        ServerMusic.disconnected()
+        assertFalse(ServerMusic.consumeMenuRequest())
+    }
     @Test fun chatJoinUsesNormalSubscriptionAndRestoresPersonalPlaybackOnLeave() {
         val track = NeteaseTrack(101, "Synthetic personal track", listOf("Fixture artist"), 180000, "")
         MusicPlayer.restoreQueue(listOf(track), 0, 0, false, false)

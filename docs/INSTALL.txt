@@ -3,7 +3,7 @@ MineKUmusic @VERSION@ 安装说明
 客户端
 - 每个客户端只安装一个匹配游戏版本和加载器的 JAR，放入 mods。Fabric 还需安装对应的 Fabric API。
 - 全服频道与个人音乐：26.1.2、26.2、26.3、26.4 的 Fabric 或 NeoForge。
-- 个人音乐：1.20.1 的 Fabric 或 Forge，1.21.1、1.21.10、1.21.11 的 Fabric 或 NeoForge。
+- 仅支持个人音乐的 1.20.1、1.21.1、1.21.10、1.21.11 客户端已停止更新，不在本包内。
 
 服务端
 - Paper 或 Folia：将 MineKUmusic-server-@VERSION@.jar 放入 plugins。Paper 覆盖 26.1.2 至 26.4，Folia 覆盖 26.1.2 至 26.3。
@@ -11,6 +11,7 @@ MineKUmusic @VERSION@ 安装说明
 - Paper 26.4 仅做 API 编译检查，Folia 26.4 未验证。
 
 全服频道
+- 按 M 打开播放器，或在支持的服务器输入 /music open 直达首页。菜单字号可在设置 → 通用 → 界面中调整。
 - 播放历史和预计等待时间需要客户端与频道插件同时更新。在播放器的全服音乐页查看，或输入 /music history 和 /music queue。
 - 管理员使用 /music diagnose 查看频道、队列存档、未决交易和音源状态。
 - 空闲自动播放默认关闭。在独立服或 Velocity 的 config.properties 设置 idle-playlist 和 idle-delay-seconds 后执行 /music reload。

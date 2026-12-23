@@ -10,6 +10,8 @@ import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
 import me.sorihiko.dango.DangoClient
 import me.sorihiko.dango.DangoMusic
+import me.sorihiko.dango.config.ConfigManager
+import me.sorihiko.dango.events.TickEvent
 import me.sorihiko.dango.i18n.I18n
 import me.sorihiko.dango.module.impls.music.NeteaseMusicModule
 import me.sorihiko.dango.music.MusicPlayer
@@ -36,12 +38,18 @@ class ChannelScreenTest {
         private val canvas = PreviewCanvas()
         private var windowWidth = canvas.image.width
         private var windowHeight = canvas.image.height
+        private var inGame = false
+        private var pressingM = false
+        private var openedScreens = 0
         private val module get() = DangoMusic.instance.moduleManager.get(NeteaseMusicModule::class.java)
 
         @BeforeClass @JvmStatic fun start() {
             val dir = Files.createTempDirectory("mineku-ui-")
-            val platform = Proxy.newProxyInstance(Platform::class.java.classLoader, arrayOf(Platform::class.java)) { _, method, _ ->
+            val platform = Proxy.newProxyInstance(Platform::class.java.classLoader, arrayOf(Platform::class.java)) { _, method, args ->
                 when (method.name) {
+                    "getInGame" -> inGame
+                    "isKeyDown" -> pressingM && args[0] == Keys.M
+                    "openMusicScreen" -> { openedScreens++; null }
                     "getConfigDir" -> dir
                     "getPlayerName" -> "Preview"
                     "getLanguageCode" -> "zh_cn"
@@ -134,6 +142,84 @@ class ChannelScreenTest {
         val image = canvas.image
         val crop = image.getSubimage((image.width - width) / 2, (image.height - height) / 2, width, height)
         ImageIO.write(crop, "png", File(dir, "$name.png"))
+    }
+
+    @Test fun onlyTheChatCommandResetsTheRememberedPlayerPage() {
+        val previous = ScreenState.page
+        val expanded = ScreenState.nowPlaying
+        val enabled = module.enabled
+        val updates = module.checkUpdates.get()
+        try {
+            module.checkUpdates.set(false)
+            module.enabled = true
+            ScreenState.page = Page.SETTINGS
+            ScreenState.nowPlaying = true
+            inGame = true
+            openedScreens = 0
+            pressingM = true
+            module.onTick(TickEvent)
+            assertEquals(1, openedScreens)
+            assertEquals(Page.SETTINGS, ScreenState.page)
+            assertTrue(ScreenState.nowPlaying)
+            pressingM = false
+            deliver("welcome") { addProperty("epoch", "first") }
+            deliver("openMenu") { addProperty("epoch", "first") }
+            repeat(2) { module.onTick(TickEvent) }
+            assertEquals(2, openedScreens)
+            assertEquals(Page.HOME, ScreenState.page)
+            assertFalse(ScreenState.nowPlaying)
+            assertFalse(ServerMusic.joined)
+        } finally {
+            inGame = false
+            pressingM = false
+            ScreenState.page = previous
+            ScreenState.nowPlaying = expanded
+            module.enabled = enabled
+            module.checkUpdates.set(updates)
+        }
+    }
+
+    @Test fun menuFontSizeChangesTextAndMeasurementWithoutResizingTheWindow() {
+        val previous = ScreenState.page
+        val tab = ScreenState.settingsTab
+        try {
+            ScreenState.page = Page.SETTINGS
+            ScreenState.settingsTab = 0
+            screen.render()
+            val normal = canvas.labels.first { it.first == "菜单字号" }.second.height
+            val text = "MineKU 音乐"
+            val width = screen.ui.width(text, 12f)
+            val scale = screen.ui.scale
+            click("100%")
+            repeat(3) { screen.keyTyped('\b', Keys.BACK) }
+            "120".forEach { screen.keyTyped(it, Keys.NONE) }
+            screen.keyTyped('\r', Keys.RETURN)
+            screen.render()
+            assertTrue(visible("120%"))
+            assertEquals(normal * 1.2f, canvas.labels.first { it.first == "菜单字号" }.second.height, 0.1f)
+            assertTrue(screen.ui.width(text, 12f) > width)
+            assertTrue(screen.ui.width(screen.ui.trim(text, width, 12f), 12f) <= width)
+            assertEquals(scale, screen.ui.scale, 0f)
+            preview("settings-large")
+            val config = ConfigManager(DangoMusic.instance.moduleManager, DangoClient.platform.configDir.resolve("font-test.json"))
+            repeat(3) { config.onTick(TickEvent) }
+            config.saveIfChanged()
+            module.menuFontSize.setValue(70)
+            screen.render()
+            assertTrue(visible("80%"))
+            assertTrue(screen.ui.width(text, 12f) < width)
+            config.load()
+            assertEquals(120, module.menuFontSize.value)
+            ScreenState.page = Page.PARTY
+            welcome()
+            preview("channel-large")
+            click("音乐账号")
+            assertTrue(visible("撤回共享"))
+        } finally {
+            module.menuFontSize.setValue(100)
+            ScreenState.page = previous
+            ScreenState.settingsTab = tab
+        }
     }
 
     @Test fun emptyChannelShowsArtworkAndFocusesSearch() {

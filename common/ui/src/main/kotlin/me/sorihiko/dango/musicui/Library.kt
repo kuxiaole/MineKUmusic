@@ -52,6 +52,14 @@ internal object ScreenState {
     /** 进歌手页 / 从歌手页进专辑时记下来的上一层（最多记 20 层） */
     val trail = ArrayDeque<PageSnapshot>()
 
+    fun resetNavigation(target: Page) {
+        page = target
+        libraryMode = false
+        backPage = null
+        trail.clear()
+        artist = null
+    }
+
     // 液态玻璃画布（和菜单同一套），第一次打开播放器时创建
     var context: GuiCanvas? = null
 }

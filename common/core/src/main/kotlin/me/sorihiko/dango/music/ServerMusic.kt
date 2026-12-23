@@ -103,6 +103,14 @@ object ServerMusic {
     private data class Personal(val queue: List<NeteaseTrack>, val index: Int, val position: Long, val paused: Boolean, val active: Boolean, val radio: (() -> List<NeteaseTrack>)?)
     private var personal: Personal? = null
 
+    private var menuRequestedAt: Long? = null
+
+    fun consumeMenuRequest(): Boolean {
+        val requested = menuRequestedAt ?: return false
+        menuRequestedAt = null
+        return System.nanoTime() - requested < 2_000_000_000L
+    }
+
     fun connectionOpened() {
         connected = true
         status = "Server music is not available"
@@ -118,6 +126,7 @@ object ServerMusic {
         hello()
     }
     fun configurationPhase() {
+        menuRequestedAt = null
         transport = null; assembler.clear()
         historyRequest = ""; queueRequest = ""
         searching = false; searchRequest = ""
@@ -139,6 +148,7 @@ object ServerMusic {
         automatic = false; current = null; playbackClock = PlaybackClock()
     }
     fun disconnected() {
+        menuRequestedAt = null
         MusicPlayer.clearServerPrefetch()
         restorePersonal(pause = true)
         connected = false; available = false; desired = false; transport = null
@@ -166,6 +176,7 @@ object ServerMusic {
                     val nextServer = MusicProtocol.string(body, "serverId", "")
                     val nextEpoch = MusicProtocol.string(body, "epoch", "")
                     if (serverId != nextServer || epoch != nextEpoch) {
+                        menuRequestedAt = null
                         MusicPlayer.clearServerPrefetch()
                         pending.clear(); paymentRequest = ""; lastReceipt = ""; requestFeedback = ""
                         pendingRequest = null; requestingSong = false; quoteRequest = ""
@@ -211,6 +222,10 @@ object ServerMusic {
                     if (id.isNotEmpty() && id !in dismissedLogins && source in listOf("netease", "qq") && image.length <= 512 * 1024)
                         serverLogin = ServerLogin(id, source, state, image,
                             System.nanoTime() + MusicProtocol.number(body, "expiresInMs", 0).coerceIn(0, 180000) * 1_000_000L, MusicProtocol.bool(body, "shared", false))
+                }
+                "openMenu" -> {
+                    if (available && transport != null && epoch.isNotEmpty() && MusicProtocol.string(body, "epoch", "") == epoch)
+                        menuRequestedAt = System.nanoTime()
                 }
                 "joinChannel" -> {
                     if (available && transport != null && MusicProtocol.string(body, "epoch", "") == epoch &&
@@ -443,6 +458,7 @@ object ServerMusic {
     }
     private fun hello() {
         send("hello", JsonObject().apply {
+            addProperty("openMenu", true)
             addProperty("chatJoin", true); addProperty("multiSource", true); addProperty("serverLogin", true)
             addProperty("accountSharing", true); addProperty("compactSnapshots", true); addProperty("paymentStatus", true)
         })

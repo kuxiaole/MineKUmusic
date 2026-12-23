@@ -187,6 +187,27 @@ class MusicServerTest {
             assertTrue(wire.of(observer.id(), "audio").isEmpty()); assertTrue(wire.errors.isEmpty());
         }
     }
+    @Test void openMenuRequiresSupportAndDoesNotJoinTheChannel() throws Exception {
+        Wire wire = new Wire(); var player = peer("Listener"); var other = peer("Other");
+        try (MusicServer server = server(wire)) {
+            server.command(player, new String[]{"open"});
+            await(() -> wire.chat.stream().anyMatch(c -> c.text.contains("尚未连接")));
+            send(server, player, "hello");
+            server.command(player, new String[]{"open"});
+            await(() -> wire.chat.stream().anyMatch(c -> c.text.contains("请更新")));
+            JsonObject hello = new JsonObject(); hello.addProperty("openMenu", true);
+            send(server, player, "hello", "new-client", hello);
+            send(server, other, "hello", "other-client", hello);
+            server.command(player, new String[]{"open", "Other"});
+            server.command(player, new String[]{"open"}, MusicCommands.Mode.VELOCITY);
+            await(() -> !wire.of(player.id(), "openMenu").isEmpty());
+            assertEquals(1, wire.of(player.id(), "openMenu").size());
+            assertEquals(wire.last(player.id(), "welcome").get("epoch"), wire.last(player.id(), "openMenu").get("epoch"));
+            assertTrue(wire.of(other.id(), "openMenu").isEmpty());
+            assertTrue(wire.of(player.id(), "joinChannel").isEmpty());
+            assertFalse(wire.last(player.id(), "snapshot").get("subscribed").getAsBoolean());
+        }
+    }
     @Test void chatJoinChecksClientSupportAndWaitsForTheClientToSubscribe() throws Exception {
         Wire wire = new Wire(); var player = peer("Synthetic chat user");
         try (MusicServer server = server(wire)) {

@@ -164,6 +164,12 @@ join.already=<muted>你已经加入全服音乐频道。</muted>
 # 玩家没有与插件完成客户端握手。
 join.client-missing=<error>尚未连接 MineKU Music 客户端，请安装或启用模组，进入服务器后稍候重试。</error>
 
+# open 子命令说明。
+command.open.description=打开音乐主菜单，不切换收听频道。
+
+# 旧客户端不支持通过聊天指令打开菜单。
+open.client-update=<primary>请更新 MineKU Music 客户端以使用此指令，或按播放器快捷键（默认 M）打开菜单。</primary>
+
 # 旧客户端不支持聊天按钮加入，仍可使用原有界面加入。
 join.client-update=<primary>请将 MineKU Music 客户端更新至 1.6.9 或更高版本以使用聊天加入，也可在音乐界面的“全服音乐”页面手动加入。</primary>
 

@@ -5,6 +5,8 @@ Chinese	中文
 Cancel	取消
 Search	搜索
 Choose the player interface language	选择播放器界面语言
+Menu font size	菜单字号
+Adjust player menu text without changing HUD lyrics	调整音乐菜单文字大小，不影响游戏内悬浮歌词
 Settings	设置
 Changes apply instantly and are saved automatically	修改立即生效并自动保存
 Lyrics	歌词
@@ -678,7 +680,8 @@ Browse recommendations	看看推荐
 Pick something to play	选点什么来听
 Play liked songs	播放我喜欢的
 General	通用
-Language and updates	语言和更新
+Interface and updates	界面和更新
+Language and text size	语言和字号
 Interface	界面
 Volume, quality and sound effects	音量、音质和音效
 Volume and quality	音量和音质

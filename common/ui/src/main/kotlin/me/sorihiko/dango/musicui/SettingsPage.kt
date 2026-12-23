@@ -301,7 +301,9 @@ internal class SettingsPage(private val screen: MusicScreen, private val module:
 
         val player = Src(module,
             deps = mapOf("envRain" to "envAudio", "envStrength" to "envAudio", "envRays" to "envAudio", "systemMediaOffset" to "systemMedia"),
-            fmts = mapOf("volume" to ::percent, "envStrength" to ::percent, "systemMediaOffset" to { v: Any -> "${(v as IntValue).value} ms" }))
+            fmts = mapOf("volume" to ::percent, "envStrength" to ::percent,
+                "menuFontSize" to { v: Any -> "${(v as IntValue).value}%" },
+                "systemMediaOffset" to { v: Any -> "${(v as IntValue).value} ms" }))
         player.left.remove("shuffle")   // 随机播放用播放栏上的按钮就够了，设置页不再显示（状态照样保存）
         player.left.remove("repeatOne") // 单曲循环同样通过播放栏控制
         player.left.remove("musicSource") // 音源通过侧栏切换。
@@ -312,7 +314,7 @@ internal class SettingsPage(private val screen: MusicScreen, private val module:
             "notifyTime" to { v: Any -> "%.1f s".format((v as FloatValue).value) }, "posX" to ::percent, "posY" to ::percent))
         // 先取走，免得落进最后的 Hotkeys 组
         val updates = player.take(listOf("checkUpdates"))
-        val language = player.take(listOf("language", "reducedChannelMotion"))
+        val appearance = player.take(listOf("language", "menuFontSize", "reducedChannelMotion"))
         val playback = player.take(listOf("volume", "audioQuality", "normalize", "audioOutput"))
         val environment = player.take(listOf("envAudio", "envRain", "envStrength", "envRays"))
         // 别的播放器只在 Windows 10+ 读得到，其它系统不显示
@@ -320,8 +322,8 @@ internal class SettingsPage(private val screen: MusicScreen, private val module:
             .takeIf { me.sorihiko.dango.music.SystemMedia.supported }
         val hotkeys = player.take()
         return listOf(
-            Section("General", "Language and updates", listOf(
-                Group("Interface", "Language", player.m, false, language),
+            Section("General", "Interface and updates", listOf(
+                Group("Interface", "Language and text size", player.m, false, appearance),
                 Group("Updates", "GitHub releases", player.m, false, updates),
             )),
             Section("Playback", "Volume, quality and sound effects", listOfNotNull(

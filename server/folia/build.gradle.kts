@@ -6,6 +6,7 @@ val serverApiVersion = providers.gradleProperty("serverApiVersion")
     .orElse("26.1.2.build.8-stable")
     .get()
 dependencies {
+    implementation("org.bstats:bstats-bukkit:3.2.1")
     compileOnly("$serverApiCoordinate:$serverApiVersion")
     compileOnly("com.github.MilkBowl:VaultAPI:1.7") { isTransitive = false }
     testImplementation("$serverApiCoordinate:$serverApiVersion")

@@ -30,10 +30,12 @@ subprojects {
             relocate("com.google.gson", "me.sorihiko.dango.server.libs.gson")
             relocate("kotlin", "me.sorihiko.dango.server.libs.kotlin")
             relocate("com.google.zxing", "me.sorihiko.dango.server.libs.zxing")
+            relocate("org.bstats", "me.sorihiko.dango.server.libs.bstats")
             from(rootDir.resolve("../LICENSE"))
             from(rootDir.resolve("../CREDITS.md"))
-            from(rootDir.resolve("../common/ui/src/main/resources/META-INF/licenses/ZXing-Apache-2.0.txt")) {
-                into("META-INF/licenses")
+            into("META-INF/licenses") {
+                from(rootDir.resolve("../common/ui/src/main/resources/META-INF/licenses/ZXing-Apache-2.0.txt"))
+                from(rootDir.resolve("licenses/bStats-MIT.txt"))
             }
         }
         tasks.named("build") { dependsOn("shadowJar") }

@@ -3,6 +3,7 @@ package me.sorihiko.dango.server.folia;
 import me.sorihiko.dango.protocol.MusicProtocol;
 import me.sorihiko.dango.server.*;
 import net.kyori.adventure.text.Component;
+import org.bstats.bukkit.Metrics;
 import org.bukkit.command.*;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
@@ -15,6 +16,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
 public final class DangoMusicFolia extends JavaPlugin implements Listener, MusicServer.Endpoint {
+    private static final int BSTATS_PLUGIN_ID = 36229;
+    private Metrics metrics;
     private final Map<UUID, Player> players = new ConcurrentHashMap<>();
     private volatile MusicServer music;
     private EconomyService economy = EconomyService.UNAVAILABLE;
@@ -57,20 +60,26 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
                     }
                 });
                 getLogger().info("Economy bridge enabled; the music queue is managed by Velocity.");
-                return;
-            }
-            music = new MusicServer(directory, config, new ChannelMusicProvider(directory), this, economy, language);
-            getServer().getMessenger().registerOutgoingPluginChannel(this, MusicProtocol.CHANNEL);
-            getServer().getMessenger().registerIncomingPluginChannel(this, MusicProtocol.CHANNEL, (channel, player, bytes) -> {
-                byte[] copy = bytes.clone();
-                atPlayer(player, () -> {
-                    MusicServer current = music;
-                    if (current != null) { players.put(player.getUniqueId(), player); current.receive(peer(player), copy); }
+            } else {
+                music = new MusicServer(directory, config, new ChannelMusicProvider(directory), this, economy, language);
+                getServer().getMessenger().registerOutgoingPluginChannel(this, MusicProtocol.CHANNEL);
+                getServer().getMessenger().registerIncomingPluginChannel(this, MusicProtocol.CHANNEL, (channel, player, bytes) -> {
+                    byte[] copy = bytes.clone();
+                    atPlayer(player, () -> {
+                        MusicServer current = music;
+                        if (current != null) { players.put(player.getUniqueId(), player); current.receive(peer(player), copy); }
+                    });
                 });
-            });
+            }
         } catch (Exception e) {
             getLogger().log(Level.SEVERE, "Could not start MineKUmusic", e);
             getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        try {
+            metrics = new Metrics(this, BSTATS_PLUGIN_ID);
+        } catch (RuntimeException | LinkageError e) {
+            getLogger().log(Level.WARNING, "Could not start bStats; continuing without metrics", e);
         }
     }
     private void atPlayer(Player player, Runnable task) {
@@ -185,6 +194,10 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
     }
     @Override public void log(String message, Throwable error) { getLogger().log(Level.WARNING, message, error); }
     @Override public void onDisable() {
+        if (metrics != null) {
+            metrics.shutdown();
+            metrics = null;
+        }
         MusicServer current = music; music = null;
         if (current != null) current.close();
         economy.close();

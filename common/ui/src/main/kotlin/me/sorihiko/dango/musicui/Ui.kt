@@ -64,24 +64,25 @@ internal class Ui {
 
     /** 中英混排：英文用菜单字体，中日韩 / 符号用系统字体（玻璃层画完后统一画） */
     val mt = MixedText()
+    var fontScale = 1f
 
     // ---------------------------------------------------------------- 文字
 
     /** y 是文字顶部 */
     fun text(s: String, x: Float, y: Float, size: Float, color: Color, font: String = Theme.FONT_REGULAR) =
-        mt.text(ctx, s, x, y, size, color, font)
+        mt.text(ctx, s, x, y + (size - size * fontScale) * 0.39f, size * fontScale, color, font)
 
     /** 图标符号（⌂ ≡ ♫ ♥ ↻ ⇄ ▶ ◀ …），按中心点放 */
     fun icon(s: String, cx: Float, cy: Float, size: Float, color: Color) =
         mt.icon(ctx, s, cx, cy, size, color)
 
-    fun width(s: String, size: Float, font: String = Theme.FONT_REGULAR): Float = mt.width(s, size, font)
+    fun width(s: String, size: Float, font: String = Theme.FONT_REGULAR): Float = mt.width(s, size * fontScale, font)
 
     fun trim(s: String, maxW: Float, size: Float, font: String = Theme.FONT_REGULAR): String =
-        mt.trim(s, maxW, size, font)
+        mt.trim(s, maxW, size * fontScale, font)
 
     fun wrap2(s: String, maxW: Float, size: Float, font: String = Theme.FONT_REGULAR): List<String> =
-        mt.wrap2(s, maxW, size, font)
+        mt.wrap2(s, maxW, size * fontScale, font)
 
     // ---------------------------------------------------------------- 裁剪
 
