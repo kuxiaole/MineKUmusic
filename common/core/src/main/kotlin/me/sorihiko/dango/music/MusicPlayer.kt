@@ -559,6 +559,8 @@ object MusicPlayer {
                 else SourceHttp.bytes(url.url, if (track.source == MusicSource.QQ) "https://y.qq.com/" else "https://m.kugou.com/")
             if (gen != generation) return
             if (bytes == null || bytes.isEmpty() || (!track.cloud && bytes.size < 10_000)) {
+                if (directUrl != null && bytes != null)
+                    DangoLogger.warn("Server audio download failed: source={} response too short ({} bytes)", track.source.key, bytes.size)
                 return fail(gen, if (directUrl != null) "Server audio could not be loaded" else if (track.source != MusicSource.NETEASE) "Unable to download this guest MP3. Try another song."
                     else if (NeteaseApi.loggedIn) "这首歌没有播放权限" else "需要登录才能播放（VIP 歌曲）")
             }
@@ -585,7 +587,10 @@ object MusicPlayer {
             startDecode(gen, bytes, start)
         } catch (e: Throwable) {
             // 包括 NoClassDefFoundError 之类的 Error：不接住的话线程会悄悄退出，界面一直停在"加载中"
-            if (track.source == MusicSource.NETEASE) {
+            if (directUrl != null) {
+                DangoLogger.warn("Server audio load failed: source={} error={}", track.source.key, e.javaClass.simpleName)
+                fail(gen, "Server audio could not be loaded")
+            } else if (track.source == MusicSource.NETEASE) {
                 DangoLogger.warn("Music load failed: {}", e.javaClass.simpleName)
                 fail(gen, if (e is SourceAccessException) e.message.orEmpty() else "加载失败：" + describe(e))
             } else {

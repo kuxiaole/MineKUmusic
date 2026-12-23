@@ -532,7 +532,11 @@ class ServerMusicTest {
         val url = "http://m10.music.126.net/audio"
         try {
             val download = CompletableFuture.supplyAsync {
-                ServerAudioDownload.read(url, { true }, { arrayOf(InetAddress.getByName("8.8.8.8")) }) { address ->
+                ServerAudioDownload.read(url, { true }, { host ->
+                    arrayOf(InetAddress.getByName(if (host == "music.163.com") "198.18.0.57" else "198.18.0.131"))
+                }) { address ->
+                    assertEquals("https", address.protocol)
+                    assertEquals("m10.music.126.net", address.host)
                     URL("http://127.0.0.1:${http.address.port}${address.path}").openConnection() as HttpURLConnection
                 }
             }
