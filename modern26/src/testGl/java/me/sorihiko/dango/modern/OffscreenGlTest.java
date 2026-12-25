@@ -1,5 +1,6 @@
 package me.sorihiko.dango.modern;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import org.junit.Test;
 import org.lwjgl.sdl.SDL_Event;
 import java.nio.ByteOrder;
@@ -17,6 +18,8 @@ public class OffscreenGlTest {
     public void hiddenWindowDoesNotResizeTheGameAndCanvasSurvivesResize() throws Exception {
         var offscreen = McCompat.class.getDeclaredField("offscreenGl");
         offscreen.setAccessible(true);
+        // 26.3's GlStateManager checks the calling thread even for an offscreen context.
+        if (!RenderSystem.isOnRenderThread()) RenderSystem.initRenderThread();
         assertTrue(SDL_Init(SDL_INIT_VIDEO));
         try (var event = SDL_Event.calloc()) {
             // A queued resize for the game must survive creation of the hidden window.

@@ -32,7 +32,8 @@ subprojects {
     val mcRange = property("minecraft_range") as String
     val compat = property("compat") as String
     val javaVersion = (property("java_version") as String).toInt()
-    val testOffscreenGl = loader == "fabric" && compat == "26.4" && providers.gradleProperty("testOffscreenGl").isPresent
+    val testOffscreenGl = loader == "fabric" && compat in setOf("26.3", "26.4") &&
+        providers.gradleProperty("testOffscreenGl").isPresent
 
     when (loader) {
         "fabric" -> apply(plugin = "net.fabricmc.fabric-loom")
