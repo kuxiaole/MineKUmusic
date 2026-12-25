@@ -25,14 +25,17 @@
 | Minecraft 版本 | 加载器 | 可用功能 |
 | --- | --- | --- |
 | 26.1.2、26.2、26.3、26.4 | Fabric、NeoForge | 个人音乐、全服频道 |
+| 26.4.1 | Fabric | 个人音乐、全服频道 |
 
 只维护支持全服频道的客户端。1.20.1、1.21.1、1.21.10、1.21.11 仅支持个人音乐，已停止更新，仍可从 [v1.9.2](https://github.com/kuxiaole/MineKUmusic/releases/tag/v1.9.2) 下载。
 
-1. 从 [Releases](https://github.com/kuxiaole/MineKUmusic/releases/latest) 选择与游戏版本和加载器匹配的 **一个** 客户端 JAR。例如，26.3 Fabric 对应 `MineKUmusic-1.9.4+26.3-fabric.jar`。
+1. 从 [Releases](https://github.com/kuxiaole/MineKUmusic/releases/latest) 选择与游戏版本和加载器匹配的 **一个** 客户端 JAR。26.4.1 Fabric 对应 `MineKUmusic-1.9.5+26.4.1-fabric.jar`。若下载页没有对应文件，可[从源码构建](#从源码构建)。
 2. 关闭游戏，将 JAR 放进当前游戏实例的 `mods` 目录。Fabric 还需安装对应版本的 Fabric API。移除旧版 MineKUmusic 或 DangoMusic，避免重复加载。
 3. 启动游戏，按 <kbd>M</kbd> 打开播放器。26.x 客户端使用 Java 25。若按键冲突，可在游戏按键设置中改键。
 
-26.1 和 26.1.1 客户端可使用 26.1.2 的 JAR。**26.4 客户端和 Paper 26.4 已通过编译检查，尚未实机验证。Folia 支持到 26.3。**
+26.1 和 26.1.1 客户端可使用 26.1.2 的 JAR。**26.4 NeoForge 客户端和 Paper 26.4 已通过编译检查，尚未实机验证。Folia 支持到 26.3。**
+
+使用 Vulkan 时，播放器会通过离屏 OpenGL 绘制界面。若提示无法创建绘制环境，请将游戏的图形接口切换为 OpenGL 并重启。
 
 ## 个人音乐
 
@@ -97,8 +100,8 @@
 
 | 部署方式 | 安装文件 | 频道由谁管理 |
 | --- | --- | --- |
-| 独立 Paper 或 Folia | `MineKUmusic-server-1.9.4.jar` | 当前服务器 |
-| Velocity 群组服 | `MineKUmusic-server-1.9.4-velocity.jar` | 代理统一管理队列和播放进度 |
+| 独立 Paper 或 Folia | `MineKUmusic-server-1.9.5.jar` | 当前服务器 |
+| Velocity 群组服 | `MineKUmusic-server-1.9.5-velocity.jar` | 代理统一管理队列和播放进度 |
 
 独立服支持 Paper 26.1.2、26.2、26.3、26.4 和 Folia 26.1.2、26.2、26.3。Velocity 免费模式只需安装代理插件。开启收费时，每个后端还需安装服务端 JAR 并启用经济桥接，详见 [点歌收费与交易恢复](SERVER-MUSIC.md#点歌收费)。
 
@@ -123,11 +126,11 @@ Windows 安装 JDK 25 后，在仓库根目录运行以下命令。可通过 `DA
 
 脚本只构建 [全服频道客户端](modern26/targets.txt) 和两款服务端插件，运行测试后在 `dist` 下生成 JAR、完整 ZIP 和 SHA-256 清单。依赖已缓存时可加 `-Offline`。`-PackageOnly` 只校验和打包已有产物。若本地已有包含旧客户端的同版本发行目录，用 `-Preview` 将结果写到 `dist/preview`，避免覆盖历史包。
 
-Linux 或 macOS 可在仓库根目录使用 Java 25 构建指定的 26.x 客户端和服务端。以下以 26.3 为例。
+Linux 或 macOS 可在仓库根目录使用 Java 25 构建指定的客户端和服务端。以下以 26.4.1 Fabric 为例。
 
 ```sh
 cd modern26
-./gradlew :26.3-fabric:build :26.3-neoforge:build
+./gradlew :26.4.1-fabric:build
 ./gradlew -p ../server build :common:sources:test :common:core:test :common:ui:test
 ```
 

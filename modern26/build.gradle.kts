@@ -32,6 +32,7 @@ subprojects {
     val mcRange = property("minecraft_range") as String
     val compat = property("compat") as String
     val javaVersion = (property("java_version") as String).toInt()
+    val testOffscreenGl = loader == "fabric" && compat == "26.4" && providers.gradleProperty("testOffscreenGl").isPresent
 
     when (loader) {
         "fabric" -> apply(plugin = "net.fabricmc.fabric-loom")
@@ -60,7 +61,14 @@ subprojects {
     extensions.configure<SourceSetContainer> {
         getByName("main").java.srcDir(rootProject.file("src/$loader/java"))
         getByName("main").resources.srcDir(shared.resolve("main/resources"))
+        // Fabric 补丁版本复用对应版本的 Mixin 和元数据模板，仍按当前目标展开版本号。
+        if (loader == "fabric" && compat != mcVersion) {
+            val base = rootProject.file("versions/$compat-fabric/src/main")
+            getByName("main").java.srcDir(base.resolve("java"))
+            getByName("main").resources.srcDir(base.resolve("resources"))
+        }
         getByName("test").java.srcDir(rootProject.file("src/test/java"))
+        if (testOffscreenGl) getByName("test").java.srcDir(rootProject.file("src/testGl/java"))
         getByName("test").compileClasspath += getByName("main").compileClasspath
     }
     extensions.configure<JavaPluginExtension> {
@@ -104,6 +112,8 @@ subprojects {
         // 检查 JDK、数据包和渲染字节码时使用编译类路径，无需启动游戏或加载原生库。
         val testSources = project.extensions.getByType<SourceSetContainer>().getByName("test")
         classpath = testSources.output + testSources.compileClasspath
+        // 显式启用真实显卡回归时，额外加载 SDL / LWJGL 的本地库。
+        if (testOffscreenGl) classpath += testSources.runtimeClasspath
         val jitWorkingDir = layout.buildDirectory.dir("jit-tests/中文 空格").get().asFile
         val jitTempDir = jitWorkingDir.resolve("临时目录 with spaces")
         workingDir(jitWorkingDir)

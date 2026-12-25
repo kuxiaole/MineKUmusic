@@ -6,3 +6,4 @@
 26.3-neoforge
 26.4-fabric
 26.4-neoforge
+26.4.1-fabric

@@ -71,6 +71,14 @@ $jars = foreach ($target in $targets) {
     $payload = "me/sorihiko/dango/$loader/ServerMusicPayload.class"
     $meta = ConvertFrom-StringData (Read-JarEntry $file 'dangomusic-build.properties' $payload)
     if ($meta.version -ne $version -or $meta.target -ne $target) { throw "Wrong version or target in $file" }
+    if ($loader -eq 'fabric') {
+        # Loader checks the declared game range, which may span several patches (26.1.x).
+        $props = ConvertFrom-StringData (Get-Content -LiteralPath "$root/modern26/versions/$target/gradle.properties" -Raw -Encoding UTF8)
+        $mod = Read-JarEntry $file 'fabric.mod.json' | ConvertFrom-Json
+        if ($mod.version -ne $version -or $mod.depends.minecraft -ne $props.minecraft_range) {
+            throw "Wrong mod version or Minecraft range in $file (fabric.mod.json)"
+        }
+    }
     $file
 }
 $plugin = "$root/server/build/libs/MineKUmusic-server-$version.jar"

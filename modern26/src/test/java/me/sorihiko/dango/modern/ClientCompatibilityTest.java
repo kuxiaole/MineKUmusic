@@ -44,14 +44,20 @@ public class ClientCompatibilityTest {
             if (method.visibleAnnotations != null) annotations.addAll(method.visibleAnnotations);
             if (method.invisibleAnnotations != null) annotations.addAll(method.invisibleAnnotations);
             for (AnnotationNode inject : annotations) {
-                if (!inject.desc.equals("Lorg/spongepowered/asm/mixin/injection/Inject;")) continue;
+                boolean projection = inject.desc.equals("Lorg/spongepowered/asm/mixin/injection/ModifyArg;");
+                if (!projection && !inject.desc.equals("Lorg/spongepowered/asm/mixin/injection/Inject;")) continue;
                 List<?> targets = (List<?>) value(inject, "method");
                 List<MethodNode> methods = game.methods.stream().filter(m -> targets.contains(m.name) || targets.contains(m.name + m.desc)).toList();
                 assertFalse("Missing game method for " + method.name, methods.isEmpty());
-                for (Object annotation : (List<?>) value(inject, "at")) {
+                // ModifyArg has a single @At, whereas Inject has an array of them.
+                Object points = value(inject, "at");
+                for (Object annotation : points instanceof List<?> list ? list : List.of(points)) {
                     AnnotationNode at = (AnnotationNode) annotation;
                     if (!"INVOKE".equals(value(at, "value"))) continue;
                     String target = (String) value(at, "target");
+                    String shift = at.values.contains("shift") ? ((String[]) value(at, "shift"))[1] : "NONE";
+                    if (target.contains("/LevelRenderer;")) assertEquals("AFTER", shift);
+                    if (target.contains("/GuiRenderer;")) assertEquals("NONE", shift);
                     boolean found = methods.stream().flatMap(m -> Stream.of(m.instructions.toArray()))
                             .filter(node -> node instanceof MethodInsnNode).map(node -> (MethodInsnNode) node)
                             .anyMatch(call -> target.equals("L" + call.owner + ";" + call.name + call.desc));
@@ -60,7 +66,8 @@ public class ClientCompatibilityTest {
                 }
             }
         }
-        assertTrue("No render hooks were checked", checked > 0);
+        // Both loaders capture projection and render before GUI. Fabric also hooks the world pass.
+        assertEquals("Unexpected number of render hooks", loader.equals("fabric") ? 3 : 2, checked);
     }
 
     @Test
@@ -79,6 +86,8 @@ public class ClientCompatibilityTest {
                 for (AnnotationNode inject : method.visibleAnnotations) {
                     if (!inject.desc.equals("Lorg/spongepowered/asm/mixin/injection/Inject;")) continue;
                     List<?> names = (List<?>) value(inject, "method");
+                    AnnotationNode at = (AnnotationNode) ((List<?>) value(inject, "at")).getFirst();
+                    assertEquals("Unexpected injection point in " + entry.getKey(), "TAIL", value(at, "value"));
                     String descriptor = method.desc.replace("Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;", "");
                     assertTrue("Missing injection signature for " + entry.getKey(),
                             game.methods.stream().anyMatch(m -> names.contains(m.name) && m.desc.equals(descriptor)));

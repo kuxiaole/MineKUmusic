@@ -2,7 +2,8 @@ MineKUmusic @VERSION@ 安装说明
 
 客户端
 - 每个客户端只安装一个匹配游戏版本和加载器的 JAR，放入 mods。Fabric 还需安装对应的 Fabric API。
-- 全服频道与个人音乐：26.1.2、26.2、26.3、26.4 的 Fabric 或 NeoForge。
+- 全服频道与个人音乐支持 26.1.2、26.2、26.3、26.4 的 Fabric 或 NeoForge，以及 26.4.1 的 Fabric。
+- 26.4.1 Fabric 使用 MineKUmusic-@VERSION@+26.4.1-fabric.jar，请勿与 26.4 混用。
 - 仅支持个人音乐的 1.20.1、1.21.1、1.21.10、1.21.11 客户端已停止更新，不在本包内。
 
 服务端

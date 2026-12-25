@@ -52,6 +52,9 @@ import org.lwjgl.opengl.GL15
 import org.lwjgl.opengl.GL30
 import org.lwjgl.opengl.GL31
 import org.lwjgl.opengl.GL33
+import org.lwjgl.sdl.SDLEvents
+import org.lwjgl.sdl.SDL_Event
+import org.lwjgl.sdl.SDL_EventFilter
 
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -79,7 +82,9 @@ internal object GlStateManager {
     fun _viewport(x: Int, y: Int, width: Int, height: Int) = Unit
     fun _activeTexture(texture: Int) { manager()?._activeTexture(texture) }
     fun _bindTexture(id: Int) { manager()?._bindTexture(id) }
-    fun _deleteTexture(id: Int) { manager()?._deleteTexture(id) }
+    fun _deleteTexture(id: Int) {
+        if (McCompat.offscreenGl) GL11.glDeleteTextures(id) else manager()?._deleteTexture(id)
+    }
     fun _glBindFramebuffer(target: Int, id: Int) { manager()?._glBindFramebuffer(target, id) }
 }
 
@@ -254,7 +259,9 @@ internal object McCompat {
         if (glStateManagerDevice !== device) {
             glStateManagerDevice = device
             glStateManager = try {
-                device.javaClass.getMethod("stateManager").invoke(device) as RenderPearlGlStateManager
+                // GlDevice 本身不是 public，即使方法是 public 也需要打开反射访问。
+                device.javaClass.getMethod("stateManager").apply { isAccessible = true }
+                    .invoke(device) as RenderPearlGlStateManager
             } catch (t: Throwable) {
                 DangoLogger.error("MineKU Music: cannot read OpenGL state manager: {}", t)
                 null
@@ -452,7 +459,7 @@ internal object McCompat {
         // Vulkan：没有原版的主画面，玻璃的背景从 VulkanBridge.scene 取（读回来的游戏画面，或我们画的全景）
         if (offscreenGl) {
             val scene = VulkanBridge.scene
-            if (scene.framebuffer == 0) scene.ensure(mc.window.width, mc.window.height)
+            scene.ensure(mc.window.width, mc.window.height)
             return scene.framebuffer
         }
         val target = mc.gameRenderer.mainRenderTarget()
@@ -475,6 +482,11 @@ internal object McCompat {
     /** 绑定帧缓冲，同时让原版 GlStateManager 记的值和实际一致 */
     fun bindFramebuffer(target: Int, id: Int) {
         Imm.flush()
+        // Vulkan 的独立 GL 上下文没有原版状态缓存，必须直接绑定到画布。
+        if (offscreenGl) {
+            GL30.glBindFramebuffer(target, id)
+            return
+        }
         if (dummyFramebuffer == 0) dummyFramebuffer = GL30.glGenFramebuffers()
         GlStateManager._glBindFramebuffer(target, dummyFramebuffer)
         GlStateManager._glBindFramebuffer(target, id)
@@ -716,14 +728,30 @@ internal object OffscreenGl {
                 DangoLogger.warn("Dango Music: cannot create an offscreen OpenGL window: {}", org.lwjgl.sdl.SDLError.SDL_GetError() ?: "?")
                 return false
             }
+            // Window.handleEvent 不区分 SDL 窗口。只移除创建隐藏窗口产生的事件，
+            // 否则它的 PIXEL_SIZE_CHANGED 会把游戏主画面也缩成 16×16。
+            val windowId = org.lwjgl.sdl.SDLVideo.SDL_GetWindowID(w)
+            SDL_EventFilter.create { _, address ->
+                val event = SDL_Event.create(address)
+                event.type() !in SDLEvents.SDL_EVENT_WINDOW_FIRST..SDLEvents.SDL_EVENT_WINDOW_LAST ||
+                    event.window().windowID() != windowId
+            }.use { SDLEvents.SDL_FilterEvents(it, 0L) }
             val context = org.lwjgl.sdl.SDLVideo.SDL_GL_CreateContext(w)
             if (context == 0L) {
                 DangoLogger.warn("Dango Music: cannot create an offscreen OpenGL context: {}", org.lwjgl.sdl.SDLError.SDL_GetError() ?: "?")
                 org.lwjgl.sdl.SDLVideo.SDL_DestroyWindow(w)
                 return false
             }
-            org.lwjgl.sdl.SDLVideo.SDL_GL_MakeCurrent(w, context)
-            GL.createCapabilities()
+            try {
+                check(org.lwjgl.sdl.SDLVideo.SDL_GL_MakeCurrent(w, context)) {
+                    org.lwjgl.sdl.SDLError.SDL_GetError() ?: "SDL_GL_MakeCurrent failed"
+                }
+                GL.createCapabilities()
+            } catch (t: Throwable) {
+                org.lwjgl.sdl.SDLVideo.SDL_GL_DestroyContext(context)
+                org.lwjgl.sdl.SDLVideo.SDL_DestroyWindow(w)
+                throw t
+            }
             window = w
             DangoLogger.info("Dango Music: drawing through an offscreen OpenGL context on Vulkan: {} / {}",
                 GL11.glGetString(GL11.GL_RENDERER) ?: "?", GL11.glGetString(GL11.GL_VERSION) ?: "?")
@@ -821,6 +849,11 @@ internal object VulkanBridge {
     private fun updateScene() {
         if (!fresh) return
         val data = copied ?: return
+        // 异步回读可能在窗口缩放之后才完成，不用旧尺寸覆盖新的画布。
+        if (copiedW != mc.window.width || copiedH != mc.window.height) {
+            fresh = false
+            return
+        }
         scene.ensure(copiedW, copiedH)
         data.position(0).limit(copiedW * copiedH * 4)
         scene.write(data)
