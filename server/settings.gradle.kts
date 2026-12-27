@@ -1,4 +1,10 @@
-pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }
+pluginManagement {
+    repositories {
+        maven("https://maven.fabricmc.net/") { name = "Fabric" }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
 rootProject.name = "MineKUmusic-server"
 includeBuild("../common")
-include("core", "folia", "velocity")
+include("core", "folia", "velocity", "fabric")

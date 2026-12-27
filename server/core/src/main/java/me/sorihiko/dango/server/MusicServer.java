@@ -35,6 +35,7 @@ public final class MusicServer implements AutoCloseable {
     private volatile MusicMessages messages;
     public MusicMessages messages() { return messages; }
     private final MusicProvider provider;
+    private final boolean paidRequests;
     private final EconomyService economy;
     private final ServerLogins logins;
     private final ServerAccounts accounts;
@@ -50,9 +51,11 @@ public final class MusicServer implements AutoCloseable {
     private final ExecutorService searches = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(64), r -> new Thread(r, "Dango-Search"));
     private final ExecutorService disk = Executors.newSingleThreadExecutor(r -> new Thread(r, "Dango-State"));
+    private final ExecutorService batches = Executors.newSingleThreadExecutor(r -> new Thread(r, "Dango-Batch"));
     private final Map<UUID, MusicProtocol.Assembler> decoders = new ConcurrentHashMap<>();
     private final MusicIngressGate ingress = new MusicIngressGate();
     private final Map<UUID, Session> sessions = new HashMap<>();
+    private final Set<UUID> activeBatches = new HashSet<>();
     // Owned exclusively by the queue executor; one search per sender, expired or removed on disconnect.
     private final Map<UUID, ChatSearch> chatSearches = new HashMap<>();
     private final ArrayDeque<Request> requests = new ArrayDeque<>();
@@ -109,6 +112,8 @@ public final class MusicServer implements AutoCloseable {
     }
     record Purchase(EconomyService.Payment payment, MusicProtocol.Track track, String requestId, String currency) {}
     private record ResolvedAudio(MusicProvider.Audio audio, long at, String accountGeneration) {}
+    private record BatchSelection(List<Track> tracks, int skipped) {}
+    private record BatchResolved(List<MusicProvider.Audio> resolved, int failed) {}
     private record Receipt(String requestId, boolean ok, String message, long expires) {}
     private record Checkpoint(long queueRevision, long historyRevision, String instance, boolean paused, boolean ready, Purchase purchase) {}
     private static final class ChatSearch {
@@ -127,11 +132,23 @@ public final class MusicServer implements AutoCloseable {
         this(directory, config, provider, endpoint, economy, MusicMessages.load(directory));
     }
     public MusicServer(Path directory, ServerConfig config, MusicProvider provider, Endpoint endpoint, EconomyService economy, MusicMessages messages) throws Exception {
+        this(directory, config, provider, endpoint, economy, messages, true);
+    }
+    /** paidRequests=false ignores paid-song and economy-bridge options, also after /minekumusic reload. */
+    public MusicServer(Path directory, ServerConfig config, MusicProvider provider, Endpoint endpoint, EconomyService economy, MusicMessages messages,
+                       boolean paidRequests) throws Exception {
         this(directory, config, provider, endpoint, economy, messages, new AccountMembership()::check,
-                source -> source.equals("qq") ? new QqQrLogin() : new NeteaseQrLogin(), System::currentTimeMillis);
+                source -> source.equals("qq") ? new QqQrLogin() : new NeteaseQrLogin(), System::currentTimeMillis, paidRequests);
     }
     MusicServer(Path directory, ServerConfig config, MusicProvider provider, Endpoint endpoint, EconomyService economy, MusicMessages messages,
                 Function<NativeAccount, AccountMembership.Result> verifier, Function<String, ProviderQrLogin> loginFactory, LongSupplier accountClock) throws Exception {
+        this(directory, config, provider, endpoint, economy, messages, verifier, loginFactory, accountClock, true);
+    }
+    MusicServer(Path directory, ServerConfig config, MusicProvider provider, Endpoint endpoint, EconomyService economy, MusicMessages messages,
+                Function<NativeAccount, AccountMembership.Result> verifier, Function<String, ProviderQrLogin> loginFactory, LongSupplier accountClock,
+                boolean paidRequests) throws Exception {
+        this.paidRequests = paidRequests;
+        config = paidRequests ? config : config.withoutPaidRequests();
         this.messages = messages;
         this.endpoint = endpoint; this.config = config; this.provider = provider; this.economy = economy; this.directory = directory;
         store = new QueueStore(directory, endpoint);
@@ -232,6 +249,9 @@ public final class MusicServer implements AutoCloseable {
                 case "queue" -> queuePage(peer.id(), rid, (int) number(body, "page", 0));
                 case "history" -> historyPage(peer.id(), rid, (int) number(body, "page", 0));
                 case "search" -> search(peer, rid, string(body, "source", "netease"), string(body, "query", ""), (int) number(body, "page", 0));
+                case "catalog" -> catalog(peer, rid, string(body, "source", "netease"), string(body, "kind", ""), (int) number(body, "page", 0));
+                case "playlist" -> playlist(peer, rid, string(body, "source", "netease"), string(body, "kind", ""), string(body, "id", ""), (int) number(body, "page", 0));
+                case "batchRequest" -> batchRequest(peer, rid, string(body, "source", "netease"), string(body, "kind", ""), string(body, "id", ""));
                 case "request" -> request(peer, rid, songRef(body));
                 case "quoteRequest" -> quote(peer, rid, songRef(body));
                 case "confirmRequest" -> confirmRequest(peer, rid, string(body, "quoteId", ""));
@@ -278,6 +298,9 @@ public final class MusicServer implements AutoCloseable {
         welcome.addProperty("accountSharing", true);
         welcome.addProperty("compactSnapshots", true);
         welcome.addProperty("history", true);
+        welcome.addProperty("catalog", catalogSupported());
+        welcome.addProperty("batchRequest", canBatchRequest(peer));
+        welcome.addProperty("batchLimit", config.batchRequestLimit());
         if (!rid.isEmpty() && sessions.get(peer.id()).paymentStatus) {
             welcome.addProperty("paymentStatus", true);
             Receipt recent = receipts.get(peer.id());
@@ -583,6 +606,231 @@ public final class MusicServer implements AutoCloseable {
             send(peer.id(), "searchResults", rid, body); result(peer, rid, true, "");
         }));
     }
+    private boolean catalogSupported() { return provider.sources().stream().anyMatch(provider::supportsCatalog); }
+    private boolean canBatchRequest(Peer peer) {
+        return catalogSupported() && config.batchRequestEnabled() && (!config.batchRequestAdminOnly() || peer.admin())
+                && peer.request() && config.requestPrice().signum() == 0;
+    }
+    private static boolean playlistKind(String kind) { return "charts".equals(kind) || "playlists".equals(kind); }
+    private void validateCatalog(String source, String kind, int page) {
+        if (!Set.of("netease", "qq").contains(source) || !provider.sources().contains(source) || !provider.supportsCatalog(source))
+            throw new QueueEngine.RuleException("Unsupported music source or song ID");
+        if (!playlistKind(kind)) throw new QueueEngine.RuleException("Invalid playlist");
+        if (page < 0 || page > 100) throw new QueueEngine.RuleException("Invalid playlist page");
+    }
+    private static void validatePlaylistId(String id) {
+        if (id == null || !id.matches("[1-9][0-9]{0,18}")) throw new QueueEngine.RuleException("Invalid playlist");
+    }
+    private static void validatePlaylistItem(MusicProvider.Playlist item) {
+        if (item == null || item.id() == null || !item.id().matches("[1-9][0-9]{0,18}")
+                || item.name() == null || item.name().isBlank() || item.name().length() > 256
+                || item.name().chars().anyMatch(Character::isISOControl)
+                || item.coverUrl() == null || item.coverUrl().length() > 2048
+                || item.trackCount() < 0 || item.group() == null || item.group().length() > 128)
+            throw new IllegalStateException("Music catalog failed");
+    }
+    private void catalog(Peer peer, String rid, String source, String kind, int page) {
+        validateCatalog(source, kind, page);
+        Session session = sessions.get(peer.id());
+        if (session == null) return;
+        if (session.pending.size() >= 4) throw new IllegalArgumentException("Please wait for the current search");
+        session.pending.add(rid);
+        catalogAsync(source, kind, page).whenComplete((found, failure) -> submit(() -> {
+            if (sessions.get(peer.id()) != session) return;
+            if (failure != null) { result(peer, rid, false, reason(failure)); return; }
+            JsonObject body = new JsonObject();
+            body.addProperty("source", source); body.addProperty("kind", kind); body.addProperty("page", page);
+            body.addProperty("hasNext", found.hasNext()); body.add("items", GSON.toJsonTree(found.items()));
+            send(peer.id(), "catalogResults", rid, body);
+            result(peer, rid, true, "");
+        }));
+    }
+    private CompletableFuture<MusicProvider.Catalog> catalogAsync(String source, String kind, int page) {
+        try {
+            return CompletableFuture.supplyAsync(() -> {
+                long start = System.nanoTime();
+                boolean success = false;
+                try {
+                    MusicProvider.Catalog found = provider.catalog(source, kind, page);
+                    if (found == null || found.items() == null || found.items().size() > 200)
+                        throw new IllegalStateException("Music catalog failed");
+                    found.items().forEach(MusicServer::validatePlaylistItem);
+                    success = true;
+                    return found;
+                } catch (Exception e) { throw new CompletionException(e); }
+                finally { sample(source, true, success, start); }
+            }, searches);
+        } catch (RejectedExecutionException full) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Please wait for the current search"));
+        }
+    }
+    private void playlist(Peer peer, String rid, String source, String kind, String id, int page) {
+        validateCatalog(source, kind, page);
+        validatePlaylistId(id);
+        Session session = sessions.get(peer.id());
+        if (session == null) return;
+        if (session.pending.size() >= 4) throw new IllegalArgumentException("Please wait for the current search");
+        session.pending.add(rid);
+        playlistAsync(source, kind, id, page).whenComplete((found, failure) -> submit(() -> {
+            if (sessions.get(peer.id()) != session) return;
+            if (failure != null) { result(peer, rid, false, reason(failure)); return; }
+            JsonObject body = new JsonObject();
+            body.addProperty("source", source); body.addProperty("kind", kind); body.addProperty("id", id);
+            body.addProperty("name", found.name()); body.addProperty("coverUrl", found.coverUrl());
+            body.addProperty("trackCount", found.trackCount()); body.addProperty("page", page);
+            body.addProperty("hasNext", found.hasNext()); body.add("tracks", GSON.toJsonTree(found.tracks()));
+            send(peer.id(), "playlistTracks", rid, body);
+            result(peer, rid, true, "");
+        }));
+    }
+    private CompletableFuture<MusicProvider.PlaylistPage> playlistAsync(String source, String kind, String id, int page) {
+        try {
+            return CompletableFuture.supplyAsync(() -> {
+                long start = System.nanoTime();
+                boolean success = false;
+                try {
+                    MusicProvider.PlaylistPage found = provider.playlist(source, kind, id, page, PAGE_SIZE);
+                    if (found == null || found.name() == null || found.name().isBlank() || found.name().length() > 256
+                            || found.name().chars().anyMatch(Character::isISOControl)
+                            || found.coverUrl() == null || found.coverUrl().length() > 2048
+                            || found.trackCount() < 0 || found.tracks() == null || found.tracks().size() > PAGE_SIZE)
+                        throw new IllegalStateException("Music catalog failed");
+                    for (Track track : found.tracks()) {
+                        if (!source.equals(track.ref().source)) throw new IllegalStateException("Music catalog failed");
+                        QueueEngine.validateTrack(track);
+                    }
+                    success = true;
+                    return found;
+                } catch (Exception e) { throw new CompletionException(e); }
+                finally { sample(source, true, success, start); }
+            }, searches);
+        } catch (RejectedExecutionException full) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Please wait for the current search"));
+        }
+    }
+    private void batchRequest(Peer peer, String rid, String source, String kind, String id) {
+        validateCatalog(source, kind, 0);
+        validatePlaylistId(id);
+        if (!config.batchRequestEnabled()) throw new QueueEngine.RuleException("Playlist batch requests are disabled");
+        if (config.batchRequestAdminOnly() && !peer.admin())
+            throw new QueueEngine.RuleException("Only administrators can add a whole playlist to the queue");
+        if (!peer.request()) throw new QueueEngine.RuleException("You do not have permission to request songs");
+        if (config.requestPrice().signum() > 0)
+            throw new QueueEngine.RuleException("Playlist batch requests are unavailable when paid requests are enabled");
+        Session session = sessions.get(peer.id());
+        if (session == null) throw new QueueEngine.RuleException("Join the channel using MineKU Music before requesting songs");
+        if (!source.equals("netease") && !session.multiSource)
+            throw new QueueEngine.RuleException("Update MineKU Music to request this source");
+        if (activeBatches.contains(peer.id()) || session.pending.size() >= 4 || purchase != null
+                || requests.stream().anyMatch(r -> r.peer.id().equals(peer.id())))
+            throw new QueueEngine.RuleException("A song request is already being processed");
+        engine.validateBatchRequest(peer.id().toString());
+        int room = Math.min(config.batchRequestLimit(), engine.queueRoom());
+        if (room <= 0) throw new QueueEngine.RuleException("The queue is full");
+        session.pending.add(rid);
+        activeBatches.add(peer.id());
+        int fetchLimit = Math.min(100, Math.max(room * 2, 20));
+        CompletableFuture.supplyAsync(() -> {
+            try { return fetchPlaylistTracks(source, kind, id, fetchLimit); }
+            catch (Exception e) { throw new CompletionException(e); }
+        }, batches).whenComplete((tracks, failure) -> submit(() -> {
+            if (sessions.get(peer.id()) != session) { activeBatches.remove(peer.id()); return; }
+            if (failure != null) { activeBatches.remove(peer.id()); result(peer, rid, false, reason(failure)); return; }
+            try {
+                engine.validateBatchRequest(peer.id().toString());
+                int available = Math.min(config.batchRequestLimit(), engine.queueRoom());
+                if (available <= 0) throw new QueueEngine.RuleException("The queue is full");
+                BatchSelection selection = selectBatchTracks(tracks, available);
+                if (selection.tracks().isEmpty())
+                    throw new QueueEngine.RuleException("No songs from this playlist can be added");
+                String generation = accounts.audioGeneration(source);
+                CompletableFuture.supplyAsync(() -> resolveBatch(selection.tracks()), batches)
+                        .whenComplete((resolved, error) -> submit(() ->
+                                finishBatch(peer, rid, session, selection.skipped(), source, generation, resolved, error)));
+            } catch (Exception e) {
+                activeBatches.remove(peer.id());
+                result(peer, rid, false, reason(e));
+            }
+        }));
+    }
+    private List<Track> fetchPlaylistTracks(String source, String kind, String id, int limit) throws Exception {
+        List<Track> tracks = provider.playlistTracks(source, kind, id, limit);
+        if (tracks == null || tracks.size() > 100) throw new IllegalStateException("Music catalog failed");
+        List<Track> valid = new ArrayList<>();
+        for (Track track : tracks) {
+            if (valid.size() >= limit) break;
+            try {
+                if (track == null || !source.equals(track.ref().source)) continue;
+                QueueEngine.validateTrack(track);
+                valid.add(track);
+            } catch (RuntimeException ignored) { /* Skip malformed provider entries. */ }
+        }
+        return valid;
+    }
+    private BatchSelection selectBatchTracks(List<Track> tracks, int limit) {
+        Set<SongRef> present = new HashSet<>();
+        if (engine.current() != null) present.add(engine.current().track.ref());
+        for (Entry entry : engine.queue()) present.add(entry.track.ref());
+        List<Track> selected = new ArrayList<>();
+        int skipped = 0;
+        for (Track track : tracks) {
+            if (selected.size() >= limit) break;
+            try {
+                if (!present.add(track.ref())) { skipped++; continue; }
+                QueueEngine.validateTrack(track);
+                selected.add(track);
+            } catch (RuntimeException ignored) { /* Skip invalid entries. */ }
+        }
+        return new BatchSelection(selected, skipped);
+    }
+    private BatchResolved resolveBatch(List<Track> candidates) {
+        List<MusicProvider.Audio> resolved = new ArrayList<>();
+        int failed = 0;
+        for (Track candidate : candidates) {
+            try { resolved.add(resolve(candidate.ref())); }
+            catch (Exception ignored) { failed++; }
+        }
+        return new BatchResolved(resolved, failed);
+    }
+    private void finishBatch(Peer peer, String rid, Session session, int skipped, String source, String generation,
+                             BatchResolved resolved, Throwable error) {
+        activeBatches.remove(peer.id());
+        if (sessions.get(peer.id()) != session) return;
+        try {
+            if (error != null) throw error instanceof Exception exception ? exception : new CompletionException(error);
+            engine.validateBatchRequest(peer.id().toString());
+            if (!generation.equals(accounts.audioGeneration(source)))
+                throw new QueueEngine.RuleException("The server music account has changed. Please refresh.");
+            int room = Math.min(config.batchRequestLimit(), engine.queueRoom());
+            if (room <= 0) throw new QueueEngine.RuleException("The queue is full");
+            List<MusicProvider.Audio> fresh = resolved == null ? List.of() : resolved.resolved();
+            List<Track> tracks = new ArrayList<>();
+            for (MusicProvider.Audio audio : fresh) tracks.add(audio.track());
+            List<Entry> added = engine.addBatch(peer.id().toString(), peer.name(), tracks, room);
+            if (added.isEmpty()) throw new QueueEngine.RuleException("No songs from this playlist can be added");
+            if (engine.current() == null) {
+                Entry first = added.getFirst();
+                for (MusicProvider.Audio audio : fresh) if (audio.track().ref().equals(first.track.ref())) {
+                    reuseImmediateAudio(first, new ResolvedAudio(audio, System.nanoTime(), generation));
+                    break;
+                }
+            }
+            int failed = resolved == null ? 0 : resolved.failed();
+            int duplicates = Math.max(0, tracks.size() - added.size());
+            announceBatch(peer.name(), added.size());
+            JsonObject extra = new JsonObject();
+            extra.addProperty("added", added.size());
+            extra.addProperty("skipped", skipped + duplicates);
+            extra.addProperty("failed", failed);
+            result(peer, rid, true, "Playlist songs added to the queue",
+                    messages.translated("Playlist songs added to the queue", true), extra);
+            changed();
+        } catch (Exception e) { result(peer, rid, false, reason(e)); }
+    }
+    private void announceBatch(String requesterName, int count) {
+        try { endpoint.announce(MusicChat.batchAnnouncement(messages, config.channelName(), requesterName, count)); }
+        catch (Exception e) { endpoint.log("Could not announce the song requests", e); }
+    }
     private void startChatSearch(Peer peer, String source, String query) {
         if (query.isBlank() || query.length() > 120) throw messages.failure("search.invalid");
         ChatSearch previous = chatSearches.get(peer.id());
@@ -782,11 +1030,15 @@ public final class MusicServer implements AutoCloseable {
     }
     private void changed() { pump(); prefetchNext(); queueBroadcast(); persist(false); }
     private void result(Peer peer, String rid, boolean ok, String text) {
-        result(peer, rid, ok, text, messages.translated(text, ok));
+        result(peer, rid, ok, text, messages.translated(text, ok), null);
     }
     private void result(Peer peer, String rid, boolean ok, String text, Component chat) {
+        result(peer, rid, ok, text, chat, null);
+    }
+    private void result(Peer peer, String rid, boolean ok, String text, Component chat, JsonObject extra) {
         Session session = sessions.get(peer.id());
         JsonObject body = new JsonObject(); body.addProperty("ok", ok); body.addProperty("message", text);
+        if (extra != null) for (var entry : extra.entrySet()) body.add(entry.getKey(), entry.getValue());
         if (session != null) { session.pending.remove(rid); remember(session, rid, body); send(peer.id(), "result", rid, body); }
         if (rid.startsWith("cmd:") || session == null) if (!text.isEmpty()) endpoint.notice(peer.id(), chat);
     }
@@ -807,7 +1059,7 @@ public final class MusicServer implements AutoCloseable {
             String cmd = MusicCommands.name(args);
             String rid = "cmd:" + UUID.randomUUID();
             try {
-                if (cmd.equals("payment") && mode == MusicCommands.Mode.VELOCITY)
+                if (cmd.equals("payment") && (mode == MusicCommands.Mode.VELOCITY || mode == MusicCommands.Mode.FABRIC))
                     throw messages.failure("command.backend");
                 if (!MusicCommands.known(cmd, mode)) throw messages.failure("command.unknown");
                 if (!MusicCommands.allowed(peer, cmd, mode)) throw messages.failure("command.denied");
@@ -970,7 +1222,7 @@ public final class MusicServer implements AutoCloseable {
         CompletableFuture.supplyAsync(() -> {
             try {
                 MusicMessages language = MusicMessages.load(directory);
-                return new Reload(ServerConfig.load(directory, previous), language);
+                return new Reload(ServerConfig.load(directory, previous, paidRequests), language);
             }
             catch (Exception e) { throw new CompletionException(e); }
         }, disk).whenComplete((loaded, error) -> submit(() -> {
@@ -1035,10 +1287,10 @@ public final class MusicServer implements AutoCloseable {
     @Override public void close() {
         if (!closed.compareAndSet(false, true)) return;
         owner.execute(() -> {
-            persist(true); sessions.clear(); chatSearches.clear(); requests.clear(); receipts.clear();
+            persist(true); sessions.clear(); chatSearches.clear(); requests.clear(); receipts.clear(); activeBatches.clear();
             disk.execute(() -> termination.complete(null)); disk.shutdown();
         });
-        owner.shutdown(); accounts.close(); logins.close(); provider.close(); searches.shutdownNow(); io.shutdownNow(); decoders.clear(); ingress.close();
+        owner.shutdown(); accounts.close(); logins.close(); provider.close(); searches.shutdownNow(); io.shutdownNow(); batches.shutdownNow(); decoders.clear(); ingress.close();
     }
     public CompletionStage<Void> termination() { return termination; }
 }

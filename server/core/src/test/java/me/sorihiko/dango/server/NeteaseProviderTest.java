@@ -35,6 +35,20 @@ class NeteaseProviderTest {
                     case "/api/song/enhance/player/url" -> playback;
                     case "/api/song/lyric" -> "{\"code\":200,\"lrc\":{\"lyric\":\"[00:01.00]Synthetic lyrics\"}}";
                     case "/api/cloudsearch/pc" -> "{\"code\":200,\"result\":{\"songs\":[],\"songCount\":0}}";
+                    case "/api/toplist" -> """
+                            {"code":200,"list":[{"id":19723756,"name":"\u98d9\u5347\u699c","coverImgUrl":"https://example.invalid/chart.jpg","trackCount":100}]}
+                            """;
+                    case "/api/personalized/playlist" -> """
+                            {"code":200,"result":[{"id":3778678,"name":"\u70ed\u6b4c\u699c","picUrl":"https://example.invalid/playlist.jpg","trackCount":200}]}
+                            """;
+                    case "/api/v6/playlist/detail" -> """
+                            {"code":200,"playlist":{"id":3778678,"name":"Synthetic playlist","coverImgUrl":"https://example.invalid/playlist.jpg","trackCount":3,"trackIds":[{"id":101},{"id":102},{"id":103}]}}
+                            """;
+                    case "/api/v3/song/detail" -> """
+                            {"code":200,"songs":[{"id":101,"name":"Synthetic A","dt":180000,"ar":[{"name":"Artist A"}],"al":{"picUrl":""}},
+                            {"id":102,"name":"Synthetic B","dt":190000,"ar":[{"name":"Artist B"}],"al":{"picUrl":""}},
+                            {"id":103,"name":"Synthetic C","dt":200000,"ar":[{"name":"Artist C"}],"al":{"picUrl":""}}]}
+                            """;
                     default -> "{\"code\":404}";
                 };
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -102,6 +116,32 @@ class NeteaseProviderTest {
         assertTrue(assertThrows(IllegalStateException.class, () -> provider.resolve(101)).getMessage().contains("login expired or was rejected"));
         playback = "{\"code\":200,\"data\":[{\"id\":101,\"code\":-110,\"url\":null,\"type\":null}]}";
         assertTrue(assertThrows(IllegalStateException.class, () -> provider.resolve(101)).getMessage().contains("check login, membership"));
+    }
+
+    @Test void catalogPlaylistsAndChartsUseSeparateEndpointsAndPageTrackIds() throws Exception {
+        assertTrue(provider.supportsCatalog("netease"));
+        assertFalse(provider.supportsCatalog("qq"));
+        MusicProvider.Catalog charts = provider.catalog("netease", "charts", 0);
+        assertEquals("19723756", charts.items().getFirst().id());
+        assertEquals("飙升榜", charts.items().getFirst().name());
+        assertEquals(100, charts.items().getFirst().trackCount());
+        assertFalse(charts.hasNext());
+        assertTrue(provider.catalog("netease", "charts", 1).items().isEmpty());
+        MusicProvider.Catalog playlists = provider.catalog("netease", "playlists", 0);
+        assertEquals("3778678", playlists.items().getFirst().id());
+        assertEquals("热歌榜", playlists.items().getFirst().name());
+        MusicProvider.PlaylistPage first = provider.playlist("netease", "charts", "3778678", 0, 2);
+        assertEquals("Synthetic playlist", first.name());
+        assertEquals(3, first.trackCount());
+        assertEquals(List.of(101L, 102L), first.tracks().stream().map(t -> t.id).toList());
+        assertTrue(first.hasNext());
+        MusicProvider.PlaylistPage second = provider.playlist("netease", "playlists", "3778678", 1, 2);
+        assertEquals(List.of(103L), second.tracks().stream().map(t -> t.id).toList());
+        assertFalse(second.hasNext());
+        assertEquals(List.of(101L, 102L), provider.playlistTracks("netease", "charts", "3778678", 2).stream().map(t -> t.id).toList());
+        assertThrows(IllegalArgumentException.class, () -> provider.playlist("netease", "charts", "missing", 0, 2));
+        assertThrows(IllegalArgumentException.class, () -> provider.catalog("qq", "charts", 0));
+        assertThrows(IllegalArgumentException.class, () -> provider.catalog("netease", "bad", 0));
     }
 
     @Test void unsupportedAudioFormatStillFailsClearly() throws Exception {

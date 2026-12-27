@@ -3,6 +3,7 @@ package me.sorihiko.dango.music
 import com.google.gson.JsonObject
 import me.sorihiko.dango.DangoLogger
 import me.sorihiko.dango.DangoMusic
+import me.sorihiko.dango.i18n.I18n
 import me.sorihiko.dango.lyrics.Lyrics
 import me.sorihiko.dango.lyrics.LyricsProvider
 import me.sorihiko.dango.protocol.MusicProtocol
@@ -61,6 +62,21 @@ object ServerMusic {
     var searchPage = 0; private set
     var searchHasNext = false; private set
     var searching = false; private set
+    data class PlaylistItem(val id: String, val name: String, val coverUrl: String, val trackCount: Int, val group: String)
+    data class PlaylistPage(val source: String, val kind: String, val id: String, val name: String, val coverUrl: String,
+                            val trackCount: Int, val tracks: List<MusicProtocol.Track>, val page: Int, val hasNext: Boolean)
+    var catalogAvailable = false; private set
+    var batchRequestAvailable = false; private set
+    var batchLimit = 0; private set
+    var catalogKind = ""; private set
+    var catalogSource = "netease"; private set
+    var catalogItems: List<PlaylistItem> = emptyList(); private set
+    var catalogPage = 0; private set
+    var catalogHasNext = false; private set
+    var catalogLoading = false; private set
+    var playlistView: PlaylistPage? = null; private set
+    var playlistLoading = false; private set
+    var batchRequesting = false; private set
     var lyrics: Lyrics? = null; private set
     var pendingPersonal: (() -> Unit)? = null; private set
     data class RequestConfirmation(val quoteId: String, val songId: Long, val songName: String, val amount: String,
@@ -100,6 +116,10 @@ object ServerMusic {
     private var lastSync = 0L
     private var searchRequest = ""
     private var lastQuery = ""
+    private var catalogRequest = ""
+    private var catalogKey = ""
+    private var playlistRequest = ""
+    private var batchRequest = ""
     private data class Personal(val queue: List<NeteaseTrack>, val index: Int, val position: Long, val paused: Boolean, val active: Boolean, val radio: (() -> List<NeteaseTrack>)?)
     private var personal: Personal? = null
 
@@ -130,12 +150,21 @@ object ServerMusic {
         transport = null; assembler.clear()
         historyRequest = ""; queueRequest = ""
         searching = false; searchRequest = ""
+        if (batchRequesting) requestingSong = false
+        resetCatalog(); resetPlaylist(); batchRequesting = false; batchRequest = ""
         pending.entries.removeAll { (key, operation) ->
             key != paymentRequest && when (operation.first) {
-                "queue", "history", "search", "ping", "hello" -> true
+                "queue", "history", "search", "ping", "hello", "catalog", "playlist", "batchRequest" -> true
                 else -> false
             }
         }
+    }
+    private fun resetCatalog() {
+        catalogKind = ""; catalogSource = "netease"; catalogItems = emptyList(); catalogPage = 0; catalogHasNext = false
+        catalogLoading = false; catalogRequest = ""; catalogKey = ""
+    }
+    private fun resetPlaylist() {
+        playlistView = null; playlistLoading = false; playlistRequest = ""
     }
     private fun resetHistory() {
         historyAvailable = false; history = emptyList(); historyPage = 0; historyTotal = 0
@@ -156,6 +185,9 @@ object ServerMusic {
         accountSharing = false; accounts = emptyList()
         assembler.clear(); pending.clear(); resetChannelLists(); searchResults = emptyList()
         searching = false; serverId = ""; revision = -1; instance = ""
+        catalogAvailable = false; batchRequestAvailable = false; batchLimit = 0
+        batchRequesting = false; batchRequest = ""
+        resetCatalog(); resetPlaylist()
         pendingRequest = null; requestingSong = false; quoteRequest = ""; remoteConfirmation = false
         compactSnapshots = false; paymentRequest = ""; lastReceipt = ""
         requestFeedback = ""
@@ -182,6 +214,7 @@ object ServerMusic {
                         pendingRequest = null; requestingSong = false; quoteRequest = ""
                         restorePersonal(); resetChannelLists(); revision = -1; instance = ""
                         serverLogin = null; dismissedLogins.clear(); searchResults = emptyList(); searchRequest = ""; searching = false
+                        batchRequesting = false; batchRequest = ""; resetCatalog(); resetPlaylist()
                         accounts = emptyList(); accountSharing = false
                         serverId = nextServer
                         epoch = nextEpoch
@@ -197,6 +230,14 @@ object ServerMusic {
                     if (!accountSharing) accounts = emptyList()
                     historyAvailable = MusicProtocol.bool(body, "history", false)
                     if (!historyAvailable) resetHistory()
+                    catalogAvailable = MusicProtocol.bool(body, "catalog", false)
+                    batchRequestAvailable = MusicProtocol.bool(body, "batchRequest", false)
+                    batchLimit = MusicProtocol.number(body, "batchLimit", 0).toInt().coerceIn(0, 100)
+                    if (!catalogAvailable) { resetCatalog(); resetPlaylist() }
+                    if (!batchRequestAvailable) {
+                        if (batchRequesting) requestingSong = false
+                        batchRequesting = false; batchRequest = ""
+                    }
                     sources = body.getAsJsonArray("sources")?.mapNotNull { item -> MusicSource.values().firstOrNull { it.key == item.asString && it != MusicSource.KUGOU } }
                         ?.takeIf { it.isNotEmpty() } ?: listOf(MusicSource.NETEASE)
                     searchSource = sources.firstOrNull { it.key == settings.getProperty("source.$serverId", "netease") } ?: sources.first()
@@ -303,6 +344,38 @@ object ServerMusic {
                     searchPage = MusicProtocol.number(body, "page", 0).toInt()
                     searchHasNext = MusicProtocol.bool(body, "hasNext", false); searching = false
                 }
+                "catalogResults" -> if (rid == catalogRequest) {
+                    catalogLoading = false
+                    catalogSource = MusicProtocol.string(body, "source", catalogSource)
+                    catalogKind = MusicProtocol.string(body, "kind", catalogKind)
+                    catalogPage = MusicProtocol.number(body, "page", 0).toInt().coerceAtLeast(0)
+                    catalogHasNext = MusicProtocol.bool(body, "hasNext", false)
+                    catalogItems = body.getAsJsonArray("items")?.mapNotNull { item ->
+                        if (!item.isJsonObject) return@mapNotNull null
+                        val row = item.asJsonObject
+                        val id = MusicProtocol.string(row, "id", "")
+                        val name = MusicProtocol.string(row, "name", "")
+                        if (id.isEmpty() || name.isEmpty()) null else PlaylistItem(id, name,
+                            MusicProtocol.string(row, "coverUrl", ""), MusicProtocol.number(row, "trackCount", 0).toInt().coerceAtLeast(0),
+                            MusicProtocol.string(row, "group", ""))
+                    } ?: emptyList()
+                    catalogKey = "$catalogSource|$catalogKind|$catalogPage"
+                }
+                "playlistTracks" -> if (rid == playlistRequest) {
+                    playlistLoading = false
+                    val source = MusicProtocol.string(body, "source", "")
+                    val kind = MusicProtocol.string(body, "kind", "")
+                    val id = MusicProtocol.string(body, "id", "")
+                    if (source in listOf("netease", "qq") && kind in listOf("charts", "playlists") && id.isNotEmpty()) {
+                        val tracks = body.getAsJsonArray("tracks")?.mapNotNull { item ->
+                            runCatching { MusicProtocol.GSON.fromJson(item, MusicProtocol.Track::class.java) }.getOrNull()
+                        } ?: emptyList()
+                        playlistView = PlaylistPage(source, kind, id,
+                            MusicProtocol.string(body, "name", ""), MusicProtocol.string(body, "coverUrl", ""),
+                            MusicProtocol.number(body, "trackCount", 0).toInt().coerceAtLeast(0), tracks,
+                            MusicProtocol.number(body, "page", 0).toInt().coerceAtLeast(0), MusicProtocol.bool(body, "hasNext", false))
+                    }
+                }
                 "requestQuote" -> if (joined && (rid == quoteRequest || rid.startsWith("cmd:") ||
                         MusicProtocol.bool(body, "updated", false) && pending[rid]?.first in listOf("confirmRequest", "request"))) {
                     val songId = MusicProtocol.number(body, "songId", 0)
@@ -328,7 +401,20 @@ object ServerMusic {
                         if (ok && desired) { enter(); remember(true) } else if (!ok) desired = false
                     }
                     if (action == "search" && rid == searchRequest) searching = false
-                    if (rid.isNotEmpty() && (rid == paymentRequest || keepPending)) {
+                    if (action == "catalog" && rid == catalogRequest) catalogLoading = false
+                    if (action == "playlist" && rid == playlistRequest) playlistLoading = false
+                    if (action == "batchRequest" && rid == batchRequest) {
+                        batchRequesting = false
+                        requestingSong = false
+                        val added = MusicProtocol.number(body, "added", 0).toInt().coerceAtLeast(0)
+                        val skipped = MusicProtocol.number(body, "skipped", 0).toInt().coerceAtLeast(0)
+                        val failed = MusicProtocol.number(body, "failed", 0).toInt().coerceAtLeast(0)
+                        val feedback = if (ok) batchFeedback(added, skipped, failed) else text
+                        if (feedback.isNotEmpty()) {
+                            status = feedback; requestFeedback = feedback
+                            requestFeedbackUntil = System.nanoTime() + 15_000_000_000L
+                        }
+                    } else if (rid.isNotEmpty() && (rid == paymentRequest || keepPending)) {
                         paymentFeedback(rid, body)
                     } else if (paymentRequest.isEmpty() && (action == "quoteRequest" || action == "confirmRequest" || action == "request")) {
                         requestingSong = false; requestFeedback = text; requestFeedbackUntil = System.nanoTime() + 15_000_000_000L
@@ -391,7 +477,10 @@ object ServerMusic {
         val expired = pending.filter { (id, operation) -> id != paymentRequest && now - operation.second > 60_000_000_000L }.keys
         if (expired.isNotEmpty()) {
             if (paymentRequest.isEmpty() && expired.any { pending[it]?.first in listOf("quoteRequest", "confirmRequest", "request") }) requestingSong = false
+            if (expired.any { pending[it]?.first == "batchRequest" }) { requestingSong = false; batchRequesting = false; batchRequest = "" }
             if (searchRequest in expired) searching = false
+            if (catalogRequest in expired) catalogLoading = false
+            if (playlistRequest in expired) playlistLoading = false
             expired.forEach { pending.remove(it) }
             if (paymentRequest.isEmpty()) status = "Server music request timed out"
         }
@@ -442,6 +531,7 @@ object ServerMusic {
         }
         joined = false; locallyPaused = false; lyrics = null; playingInstance = ""; pendingPersonal = null
         pendingRequest = null; quoteRequest = ""; requestingSong = paymentRequest.isNotEmpty()
+        batchRequesting = false; batchRequest = ""
         me.sorihiko.dango.party.ListenParty.serverChannelChanged(false)
     }
     private fun remember(value: Boolean) {
@@ -502,7 +592,75 @@ object ServerMusic {
     fun selectSearchSource(source: MusicSource) {
         if (source !in sources || source == searchSource) return
         searchSource = source; searchResults = emptyList(); searchPage = 0; searchHasNext = false; searchRequest = ""; searching = false
+        resetCatalog(); resetPlaylist()
         settings.setProperty("source.$serverId", source.key); saveSettings()
+    }
+    fun refreshCatalog(kind: String) { requestCatalog(kind, 0) }
+    fun ensureCatalog(kind: String) {
+        if (!available || !catalogAvailable || transport == null) return
+        if (kind != "charts" && kind != "playlists") return
+        if (catalogKey == searchSource.key + "|" + kind + "|0") return
+        requestCatalog(kind, 0)
+    }
+    fun catalogPage(kind: String, page: Int) {
+        if (!available || !catalogAvailable || transport == null || catalogLoading) return
+        requestCatalog(kind, page.coerceAtLeast(0))
+    }
+    private fun requestCatalog(kind: String, page: Int) {
+        if (!available || !catalogAvailable || transport == null || catalogLoading) return
+        if ((kind != "charts" && kind != "playlists") || page < 0) return
+        catalogKind = kind; catalogSource = searchSource.key; catalogPage = page; catalogItems = emptyList(); catalogHasNext = false
+        catalogLoading = true
+        catalogKey = "$catalogSource|$kind|$page"
+        catalogRequest = send("catalog", JsonObject().apply {
+            addProperty("source", catalogSource); addProperty("kind", kind); addProperty("page", page)
+        })
+        if (catalogRequest.isEmpty()) { catalogLoading = false; status = "Server music is not available" }
+    }
+    fun openPlaylist(kind: String, id: String, source: MusicSource? = null) {
+        if (!available || !catalogAvailable || transport == null) return
+        val target = source ?: searchSource
+        if (target !in sources) { status = "This source is not supported by the server channel"; return }
+        if ((kind != "charts" && kind != "playlists") || id.isBlank()) return
+        if (target != searchSource) selectSearchSource(target)
+        playlistView = null; playlistLoading = true
+        playlistRequest = send("playlist", JsonObject().apply {
+            addProperty("source", searchSource.key); addProperty("kind", kind); addProperty("id", id); addProperty("page", 0)
+        })
+        if (playlistRequest.isEmpty()) { playlistLoading = false; status = "Server music is not available" }
+    }
+    fun playlistPage(page: Int) {
+        val view = playlistView ?: return
+        if (!available || transport == null || playlistLoading || page < 0) return
+        playlistLoading = true
+        playlistRequest = send("playlist", JsonObject().apply {
+            addProperty("source", view.source); addProperty("kind", view.kind); addProperty("id", view.id); addProperty("page", page)
+        })
+        if (playlistRequest.isEmpty()) { playlistLoading = false; status = "Server music is not available" }
+    }
+    fun closePlaylist() {
+        playlistView = null; playlistLoading = false; playlistRequest = ""
+    }
+    fun requestBatch() {
+        val view = playlistView ?: return
+        if (!joined) { status = "Join the channel before requesting a song"; return }
+        if (!canRequest) { status = "You do not have permission to request songs"; return }
+        if (!batchRequestAvailable) { status = "Playlist batch requests are disabled"; return }
+        if (requestingSong || batchRequesting || pendingRequest != null) { status = "A song request is already being processed"; return }
+        if (transport == null) { status = "Wait until you have connected to a backend server before requesting a song"; return }
+        pendingPersonal = null; requestingSong = true; batchRequesting = true
+        status = "Adding songs to the queue..."; requestFeedback = status; requestFeedbackUntil = System.nanoTime() + 15_000_000_000L
+        batchRequest = send("batchRequest", JsonObject().apply {
+            addProperty("source", view.source); addProperty("kind", view.kind); addProperty("id", view.id)
+        })
+        if (batchRequest.isEmpty()) { requestingSong = false; batchRequesting = false; status = "Server music is not available" }
+    }
+    private fun batchFeedback(added: Int, skipped: Int, failed: Int): String {
+        val parts = ArrayList<String>()
+        if (added > 0) parts += I18n.format("Added %d songs to the queue", added)
+        if (skipped > 0) parts += I18n.format("Skipped %d duplicates", skipped)
+        if (failed > 0) parts += I18n.format("Failed to add %d songs", failed)
+        return parts.ifEmpty { listOf(I18n.text("No songs from this playlist can be added")) }.joinToString(" · ")
     }
     fun canRequestTrack(track: NeteaseTrack) = track.source != MusicSource.KUGOU && track.source in sources
     fun requestSong(track: NeteaseTrack) {

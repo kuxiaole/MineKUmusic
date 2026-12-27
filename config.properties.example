@@ -36,6 +36,19 @@ request-cooldown-seconds=30
 # 数值越小，同步越频繁、消息越多；一般保持默认值即可。
 sync-seconds=2
 
+# 【排行榜与歌单】
+# 是否允许玩家把整个排行榜或歌单加入队列，默认 true。
+# 客户端仍可浏览排行榜和歌单并逐首点歌；此项只控制“整单加入队列”。
+# 整单添加不占用“每位玩家待播数”名额，但仍受每次数量上限、全服队列上限、重复歌曲过滤和点歌冷却限制。
+# 开启点歌收费时不支持整单添加（界面不显示该按钮）。
+batch-request-enabled=true
+
+# 是否仅管理员可以整单添加，默认 false；false 表示所有有点歌权限的玩家都可以整单添加。
+batch-request-admin-only=false
+
+# 每次整单最多加入的歌曲数量：1～100，默认 10；队列剩余位置不足时按剩余位置添加。
+batch-request-limit=10
+
 # 【空闲自动播放】
 # 留空关闭。有听众且没有玩家点歌时按顺序循环，最多 100 首。示例：netease:123456,qq:003abcDEF
 # 网易云使用歌曲数字 ID，QQ 音乐使用歌曲 MID。自动播放免费，玩家点歌成功后立即让位。
@@ -75,3 +88,9 @@ economy-bridge-only=false
 # 密钥仅供服务器之间使用，不要发给玩家，也不要上传到公开仓库。
 # 此项变更必须完整重启，不支持 /minekumusic reload；请先完成未决交易，再协调修改代理和后端。
 economy-bridge-secret=
+
+# 【Fabric 服务端】
+# Fabric 服务端管理命令（skip、pause、resume、remove、clear、reload、login、diagnose）所需的 OP 权限等级：1～4，默认 2。
+# 仅 Fabric 服务端读取此项；Paper / Folia 使用 dangomusic.admin 权限，Velocity 由代理端权限插件分配。
+# Fabric 服务端安装 LuckPerms 时优先读取 dangomusic.use / dangomusic.request / dangomusic.vote / dangomusic.admin 节点，未定义的节点再按此项与默认规则判断。
+admin-op-level=2

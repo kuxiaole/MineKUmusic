@@ -90,7 +90,7 @@ class ChannelScreenTest {
         screen = DangoClient.newMusicScreen {}
     }
 
-    private fun welcome(history: Boolean = true, admin: Boolean = false) {
+    private fun welcome(history: Boolean = true, admin: Boolean = false, catalog: Boolean = false, batch: Boolean = false, batchLimit: Int = 10) {
         deliver("welcome") {
             addProperty("channelName", "MineKU Music")
             addProperty("playerId", "me")
@@ -99,6 +99,8 @@ class ChannelScreenTest {
             addProperty("admin", admin)
             addProperty("history", history)
             addProperty("accountSharing", true)
+            if (catalog) addProperty("catalog", true)
+            if (batch) { addProperty("batchRequest", true); addProperty("batchLimit", batchLimit) }
             add("sources", MusicProtocol.GSON.toJsonTree(listOf("netease", "qq")))
         }
         ServerMusic.join()
@@ -243,6 +245,59 @@ class ChannelScreenTest {
         assertEquals("夜曲", sent.last().getAsJsonObject("body")["query"].asString)
         click("全服队列")
         assertFalse(screen.textInputActive)
+    }
+
+    @Test fun catalogBrowsesChartsOpensPlaylistAndAddsWholePlaylist() {
+        welcome(catalog = true, batch = true)
+        click("搜索点歌")
+        assertTrue(visible("排行榜"))
+        assertTrue(visible("歌单"))
+        click("排行榜")
+        val catalogRequest = sent.last { it["type"].asString == "catalog" }
+        assertEquals("charts", catalogRequest.getAsJsonObject("body")["kind"].asString)
+        deliver("catalogResults", catalogRequest["requestId"].asString) {
+            addProperty("source", "netease"); addProperty("kind", "charts"); addProperty("page", 0); addProperty("hasNext", false)
+            add("items", MusicProtocol.GSON.toJsonTree(listOf(mapOf("id" to "101", "name" to "飙升榜", "coverUrl" to "", "trackCount" to 100, "group" to "官方榜"))))
+        }
+        screen.render()
+        assertTrue(visible("飙升榜"))
+        click("飙升榜")
+        val playlistRequest = sent.last { it["type"].asString == "playlist" }
+        assertEquals("101", playlistRequest.getAsJsonObject("body")["id"].asString)
+        deliver("playlistTracks", playlistRequest["requestId"].asString) {
+            addProperty("source", "netease"); addProperty("kind", "charts"); addProperty("id", "101")
+            addProperty("name", "飙升榜"); addProperty("coverUrl", ""); addProperty("trackCount", 2)
+            addProperty("page", 0); addProperty("hasNext", false)
+            add("tracks", MusicProtocol.GSON.toJsonTree(listOf(mapOf("id" to 101L, "source" to "netease", "nativeId" to "101",
+                "name" to "合成歌曲", "artists" to listOf("合成歌手"), "durationMs" to 180000L, "coverUrl" to ""))))
+        }
+        screen.render()
+        assertTrue(visible("合成歌曲"))
+        assertTrue(visible("整单加入"))
+        click("整单加入")
+        val batch = sent.last { it["type"].asString == "batchRequest" }
+        assertEquals("netease", batch.getAsJsonObject("body")["source"].asString)
+        assertEquals("101", batch.getAsJsonObject("body")["id"].asString)
+        deliver("result", batch["requestId"].asString) {
+            addProperty("ok", true); addProperty("message", "Playlist songs added to the queue")
+            addProperty("added", 2); addProperty("skipped", 0); addProperty("failed", 0)
+        }
+        screen.render()
+        assertFalse(ServerMusic.batchRequesting)
+        assertTrue(ServerMusic.requestFeedback.contains("2"))
+        assertTrue(visible("整单加入"))
+    }
+
+    @Test fun pastedPlaylistLinkOpensPlaylistFromSearchField() {
+        welcome(catalog = true)
+        click("搜索点歌")
+        "https://music.163.com/#/playlist?id=3778678".forEach { screen.keyTyped(it, Keys.NONE) }
+        screen.keyTyped('\r', Keys.RETURN)
+        val playlistRequest = sent.last { it["type"].asString == "playlist" }
+        val body = playlistRequest.getAsJsonObject("body")
+        assertEquals("netease", body["source"].asString)
+        assertEquals("playlists", body["kind"].asString)
+        assertEquals("3778678", body["id"].asString)
     }
 
     @Test fun accountButtonsStayReachableAndOldConfirmationExpires() {

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "minekumusic",
+  "version": "${version}",
+  "name": "MineKU Music Server",
+  "description": "Server-side channel music host for MineKU Music clients on Fabric. Queue, accounts and playback follow the shared MineKUmusic server core.",
+  "authors": ["小乐 (MineKU Music)", "Sorihiko (DangoMusic)"],
+  "contact": {
+    "homepage": "https://github.com/kuxiaole/MineKUmusic",
+    "sources": "https://github.com/kuxiaole/MineKUmusic",
+    "issues": "https://github.com/kuxiaole/MineKUmusic/issues"
+  },
+  "license": "GPL-3.0",
+  "environment": "server",
+  "entrypoints": {
+    "main": ["me.sorihiko.dango.server.fabric.DangoMusicFabricServer"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.0",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}",
+    "java": ">=25"
+  },
+  "suggests": {
+    "luckperms": "*"
+  }
+}

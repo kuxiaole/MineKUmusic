@@ -7,7 +7,7 @@ import static me.sorihiko.dango.protocol.MusicProtocol.PAGE_SIZE;
 
 /** Shared command descriptions and completion rules; snapshots contain no platform objects. */
 public final class MusicCommands {
-    public enum Mode { FOLIA, VELOCITY, BRIDGE }
+    public enum Mode { FOLIA, VELOCITY, BRIDGE, FABRIC }
     public record QueueItem(String entryId, String requesterId) {}
     public record Snapshot(List<QueueItem> queue, String instance, int historySize) {
         public static final Snapshot EMPTY = new Snapshot(List.of(), "");
@@ -42,7 +42,8 @@ public final class MusicCommands {
     public static boolean known(String command, Mode mode) {
         return COMMANDS.stream().anyMatch(c -> c.name.equals(command))
                 && (mode != Mode.BRIDGE || Set.of("help", "reload", "payment").contains(command))
-                && (mode != Mode.VELOCITY || !command.equals("payment"));
+                && (mode != Mode.VELOCITY || !command.equals("payment"))
+                && (mode != Mode.FABRIC || !command.equals("payment"));
     }
     public static boolean allowed(MusicServer.Peer peer, String command, Mode mode) {
         if (!known(command, mode)) return false;

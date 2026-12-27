@@ -56,13 +56,16 @@ class ServerMusicTest {
         body.addProperty("serverId", network)
         MusicProtocol.frames(MusicProtocol.message(type, rid, body)).forEach { ServerMusic.receive(it) }
     }
-    private fun welcome(epoch: String = "first", confirmation: Boolean = false, history: Boolean = false) {
+    private fun welcome(epoch: String = "first", confirmation: Boolean = false, history: Boolean = false,
+                        catalog: Boolean = false, batch: Boolean = false, batchLimit: Int = 10) {
         ServerMusic.connectionOpened(); ServerMusic.playReady(transport)
         deliver("welcome", JsonObject().apply {
             addProperty("epoch", epoch); addProperty("channelName", "Test channel"); addProperty("playerId", "player")
             addProperty("canRequest", true); addProperty("canVote", true)
             addProperty("requestConfirmation", confirmation)
             addProperty("history", history)
+            if (catalog) addProperty("catalog", true)
+            if (batch) { addProperty("batchRequest", true); addProperty("batchLimit", batchLimit) }
         })
     }
     private fun join() {
@@ -714,5 +717,70 @@ class ServerMusicTest {
         assertEquals(count, sent.size); assertFalse(ServerMusic.requestingSong)
         assertEquals("Fixture song", ServerMusic.pendingRequest!!.songName); assertTrue(ServerMusic.pendingRequest!!.contribution); assertTrue(ServerMusic.pendingRequest!!.updated)
         ServerMusic.confirmSongRequest(); assertEquals("replacement-quote", sent.last().getAsJsonObject("body").get("quoteId").asString)
+    }
+
+
+    @Test fun catalogPlaylistAndBatchFlowWorksAndOldServersStaySearchOnly() {
+        val previous = me.sorihiko.dango.i18n.I18n.language
+        me.sorihiko.dango.i18n.I18n.language = me.sorihiko.dango.i18n.I18n.ENGLISH
+        try {
+            welcome(catalog = true, batch = true, batchLimit = 7); join()
+            assertTrue(ServerMusic.catalogAvailable); assertTrue(ServerMusic.batchRequestAvailable); assertEquals(7, ServerMusic.batchLimit)
+            sent.clear()
+            ServerMusic.refreshCatalog("charts")
+            val catalogRequest = sent.last()
+            assertEquals("catalog", catalogRequest.get("type").asString)
+            val catalogBody = catalogRequest.getAsJsonObject("body")
+            assertEquals("netease", catalogBody.get("source").asString); assertEquals("charts", catalogBody.get("kind").asString)
+            assertTrue(ServerMusic.catalogLoading)
+            deliver("catalogResults", JsonObject().apply {
+                addProperty("source", "netease"); addProperty("kind", "charts"); addProperty("page", 0); addProperty("hasNext", false)
+                add("items", MusicProtocol.GSON.toJsonTree(listOf(mapOf("id" to "101", "name" to "Chart", "coverUrl" to "", "trackCount" to 3, "group" to "Group"))))
+            }, catalogRequest.get("requestId").asString)
+            assertFalse(ServerMusic.catalogLoading); assertEquals(1, ServerMusic.catalogItems.size)
+            assertEquals("Chart", ServerMusic.catalogItems.single().name); assertEquals("Group", ServerMusic.catalogItems.single().group)
+            sent.clear(); ServerMusic.ensureCatalog("charts"); assertTrue(sent.isEmpty())
+
+            ServerMusic.openPlaylist("charts", "101")
+            val playlistRequest = sent.last()
+            assertEquals("playlist", playlistRequest.get("type").asString)
+            assertEquals("101", playlistRequest.getAsJsonObject("body").get("id").asString)
+            assertTrue(ServerMusic.playlistLoading); assertNull(ServerMusic.playlistView)
+            deliver("playlistTracks", JsonObject().apply {
+                addProperty("source", "netease"); addProperty("kind", "charts"); addProperty("id", "101")
+                addProperty("name", "Chart"); addProperty("coverUrl", ""); addProperty("trackCount", 2)
+                addProperty("page", 0); addProperty("hasNext", false)
+                add("tracks", MusicProtocol.GSON.toJsonTree(listOf(
+                    MusicProtocol.Track(101, "One", listOf("A"), 180000, "").apply { source = "netease"; nativeId = "101" },
+                    MusicProtocol.Track(102, "Two", listOf("B"), 180000, "").apply { source = "netease"; nativeId = "102" })))
+            }, playlistRequest.get("requestId").asString)
+            assertFalse(ServerMusic.playlistLoading); assertEquals("Chart", ServerMusic.playlistView?.name)
+            assertEquals(listOf("One", "Two"), ServerMusic.playlistView?.tracks?.map { it.name })
+
+            sent.clear(); ServerMusic.requestBatch()
+            val batch = sent.last(); assertEquals("batchRequest", batch.get("type").asString)
+            assertEquals("charts", batch.getAsJsonObject("body").get("kind").asString)
+            assertTrue(ServerMusic.batchRequesting); assertTrue(ServerMusic.requestingSong)
+            deliver("result", JsonObject().apply {
+                addProperty("ok", true); addProperty("message", "Playlist songs added to the queue")
+                addProperty("added", 2); addProperty("skipped", 1); addProperty("failed", 0)
+            }, batch.get("requestId").asString)
+            assertFalse(ServerMusic.batchRequesting); assertFalse(ServerMusic.requestingSong)
+            assertEquals("Added 2 songs to the queue · Skipped 1 duplicates", ServerMusic.requestFeedback)
+
+            ServerMusic.playlistPage(1)
+            val pageRequest = sent.last(); assertEquals("playlist", pageRequest.get("type").asString)
+            deliver("result", JsonObject().apply { addProperty("ok", false); addProperty("message", "Music catalog failed") }, pageRequest.get("requestId").asString)
+            assertFalse(ServerMusic.playlistLoading); assertEquals("Chart", ServerMusic.playlistView?.name)
+
+            ServerMusic.disconnected()
+            welcome()
+            assertFalse(ServerMusic.catalogAvailable); assertFalse(ServerMusic.batchRequestAvailable)
+            sent.clear(); ServerMusic.ensureCatalog("charts"); ServerMusic.refreshCatalog("charts"); ServerMusic.openPlaylist("charts", "101")
+            ServerMusic.requestBatch(); assertTrue(sent.isEmpty())
+            assertEquals(0, ServerMusic.batchLimit)
+        } finally {
+            me.sorihiko.dango.i18n.I18n.language = previous
+        }
     }
 }

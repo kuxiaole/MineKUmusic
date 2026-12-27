@@ -57,7 +57,7 @@
 
 **收听免费，无需登录个人音乐账号。** 在顶栏打开 **全服音乐 → 加入频道**，或点击聊天公告中的加入按钮。首次进入服务器时由你选择是否加入，客户端会记住这个选择。
 
-1. **点歌**　打开 **搜索点歌**，选网易云音乐或 QQ 音乐，搜索后点击歌曲右侧的 `+`。检查歌名和费用，再点 **确认点歌**。
+1. **点歌**　打开 **搜索点歌**，选网易云音乐或 QQ 音乐，搜索后点击歌曲右侧的 `+`。也可以切到 **排行榜** 或 **歌单** 浏览，在搜索框粘贴歌单链接或 ID 直接打开；检查歌名和费用，再点 **确认点歌**。服务器允许且未开启收费时，还可以在歌单页点击 **整单加入**，一次加入多首歌曲。
 2. **看排队时间**　在 **全服队列** 查看预计等待时间。点击自己待播歌曲右侧的 `×` 可以撤回。
 3. **重听一首歌**　打开 **播放历史**，从最近 50 首中重新点歌。每次点歌都会重新确认费用。
 4. **切歌**　点击 **切歌投票** 或播放栏的下一首。票数达到频道成员的 15% 即可切歌，向上取整，至少 1 票。
@@ -101,12 +101,13 @@
 | 部署方式 | 安装文件 | 频道由谁管理 |
 | --- | --- | --- |
 | 独立 Paper 或 Folia | `MineKUmusic-server-1.9.6.jar` | 当前服务器 |
+| 独立 Fabric 26.4.1 服务端 | `MineKUmusic-server-1.9.6+26.4.1-fabric.jar`（需搭配 Fabric API `0.170.1+26.4.1`） | 当前服务器 |
 | Velocity 群组服 | `MineKUmusic-server-1.9.6-velocity.jar` | 代理统一管理队列和播放进度 |
 
-独立服支持 Paper 26.1.2、26.2、26.3、26.4 和 Folia 26.1.2、26.2、26.3。Velocity 免费模式只需安装代理插件。开启收费时，每个后端还需安装服务端 JAR 并启用经济桥接，详见 [点歌收费与交易恢复](SERVER-MUSIC.md#点歌收费)。
+独立服支持 Paper 26.1.2、26.2、26.3、26.4、Folia 26.1.2、26.2、26.3，以及 Fabric 26.4.1 服务端模组（放入服务端 `mods` 目录，数据位于 `config/minekumusic/`；权限使用 OP 等级 `admin-op-level`，安装 LuckPerms 时兼容 `dangomusic.*` 节点；点歌固定免费，不接 Vault）。Velocity 免费模式只需安装代理插件。开启收费时，每个后端还需安装服务端 JAR 并启用经济桥接，详见 [点歌收费与交易恢复](SERVER-MUSIC.md#点歌收费)。
 
 - **配置音源**　管理员在游戏内执行 `/music login netease` 或 `/music login qq`，用对应 App 扫码确认。全服频道仅播放平台正常授权返回的完整 MP3。详见 [音源与账号配置](SERVER-MUSIC.md#音源)。
-- **调整点歌规则**　在 `config.properties` 中设置队列上限、冷却时间和费用。收费默认关闭，启用时需配置 Vault 兼容的经济插件。查看 [配置示例](config.properties.example)。
+- **调整点歌规则**　在 `config.properties` 中设置队列上限、冷却时间、费用和整单点歌开关（`batch-request-enabled`、`batch-request-admin-only`、`batch-request-limit`）。收费默认关闭，启用时需配置 Vault 兼容的经济插件。查看 [配置示例](config.properties.example)。
 - **设置空闲歌单**　配置 `idle-playlist` 和 `idle-delay-seconds`。有听众且队列空闲时循环播放，玩家点歌成功后优先播放。详见 [空闲自动播放](SERVER-MUSIC.md#空闲自动播放)。
 - **管理频道**　参照 [消息示例](messages.properties.example) 修改 `messages.properties` 中的聊天文案和配色。用 `/music reload` 重载常用配置，用 `/music diagnose` 检查队列、账号和未决交易。群组服在代理端管理。
 - **使用统计**　Paper / Folia 后端（含经济桥接模式）和 Velocity 代理分别通过 bStats 统计插件版本、在线人数和运行环境等基础信息，不上报歌单、音乐账号或交易记录。要关闭统计，请在后端的 `plugins/bStats/config.yml` 中设置 `enabled: false`，在代理的 `plugins/bStats/config.txt` 中设置 `enabled=false`，再重启对应服务。每个开关对该服务上使用 bStats 的所有插件生效。
@@ -134,7 +135,7 @@ cd modern26
 ./gradlew -p ../server build :common:sources:test :common:core:test :common:ui:test
 ```
 
-Windows 可将 `./gradlew` 换成 `.\gradlew.bat`。客户端输出在 `modern26/versions/<游戏版本>-<加载器>/build/libs`，插件输出在 `server/build/libs`。带 `dev` 的 JAR 是中间产物。
+Windows 可将 `./gradlew` 换成 `.\gradlew.bat`。客户端输出在 `modern26/versions/<游戏版本>-<加载器>/build/libs`，服务端输出在 `server/build/libs`（Fabric 服务端模组为 `MineKUmusic-server-1.9.6+26.4.1-fabric.jar`）。带 `dev` 的 JAR 是中间产物。
 
 </details>
 

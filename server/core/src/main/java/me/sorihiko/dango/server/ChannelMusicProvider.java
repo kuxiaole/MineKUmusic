@@ -10,8 +10,40 @@ public final class ChannelMusicProvider implements MusicProvider {
     private final Path directory;
     public ChannelMusicProvider(Path directory) { this.directory = directory; netease = new NeteaseProvider(directory); }
     @Override public List<String> sources() { return List.of("netease", "qq"); }
+    @Override public boolean supportsCatalog(String source) { return "netease".equals(source) || "qq".equals(source); }
     @Override public Search search(String query, int page, int size) throws Exception { return netease.search(query, page, size); }
     @Override public Audio resolve(long id) throws Exception { return netease.resolve(id); }
+    @Override public Catalog catalog(String source, String kind, int page) throws Exception {
+        if ("netease".equals(source)) return netease.catalog(source, kind, page);
+        requireQq(source);
+        QqApi.CatalogResult found = new QqApi(qqAccount(directory)).catalog(kind, page, 20);
+        if (found == null || found.getItems() == null || found.getItems().size() > 200)
+            throw new IllegalStateException("Music catalog failed");
+        List<Playlist> items = found.getItems().stream()
+                .map(item -> new Playlist(item.getId(), item.getName(), item.getCoverUrl(), item.getTrackCount(), item.getGroup()))
+                .toList();
+        return new Catalog(items, found.getHasNext());
+    }
+    @Override public PlaylistPage playlist(String source, String kind, String id, int page, int pageSize) throws Exception {
+        if ("netease".equals(source)) return netease.playlist(source, kind, id, page, pageSize);
+        requireQq(source);
+        QqApi.PlaylistDetail found = new QqApi(qqAccount(directory)).playlist(kind, playlistId(id), page, pageSize);
+        if (found == null || found.getTracks() == null) throw new IllegalStateException("Music catalog failed");
+        List<Track> tracks = found.getTracks().stream().filter(ChannelMusicProvider::playable).map(ChannelMusicProvider::track).toList();
+        return new PlaylistPage(found.getId(), found.getName(), found.getCoverUrl(), found.getTrackCount(), tracks, found.getHasNext());
+    }
+    @Override public List<Track> playlistTracks(String source, String kind, String id, int limit) throws Exception {
+        if ("netease".equals(source)) return netease.playlistTracks(source, kind, id, limit);
+        requireQq(source);
+        List<NeteaseTrack> found = new QqApi(qqAccount(directory)).playlistTracks(kind, playlistId(id), limit);
+        if (found == null) throw new IllegalStateException("Music catalog failed");
+        return found.stream().filter(ChannelMusicProvider::playable).map(ChannelMusicProvider::track).toList();
+    }
+    private static long playlistId(String id) {
+        if (id == null || !id.matches("[1-9][0-9]{0,18}")) throw new IllegalArgumentException("Invalid playlist");
+        try { return Long.parseLong(id); } catch (NumberFormatException e) { throw new IllegalArgumentException("Invalid playlist"); }
+    }
+    private static boolean playable(NeteaseTrack song) { return song.getDurationMs() > 0 && song.getName() != null && !song.getName().isBlank(); }
     @Override public Search search(String source, String query, int page, int size) throws Exception {
         if ("netease".equals(source)) return netease.search(query, page, size);
         requireQq(source);

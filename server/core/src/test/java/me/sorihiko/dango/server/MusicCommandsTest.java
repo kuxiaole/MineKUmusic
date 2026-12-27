@@ -32,6 +32,14 @@ class MusicCommandsTest {
         assertFalse(allowed(listener, "open", Mode.BRIDGE));
     }
 
+    @Test void fabricModeIsAChannelHostWithoutEconomyReconciliation() {
+        assertTrue(known("reload", Mode.FABRIC)); assertTrue(known("login", Mode.FABRIC)); assertTrue(known("diagnose", Mode.FABRIC));
+        assertFalse(known("payment", Mode.FABRIC)); assertFalse(allowed(admin, "payment", Mode.FABRIC));
+        assertTrue(allowed(admin, "reload", Mode.FABRIC)); assertTrue(allowed(listener, "queue", Mode.FABRIC));
+        assertFalse(allowed(listener, "reload", Mode.FABRIC));
+        assertTrue(suggest(admin, Mode.FABRIC, new String[]{"pay"}, Snapshot.EMPTY).isEmpty());
+    }
+
     @Test void completionUsesPermissionsPrefixesAndArgumentPosition() {
         assertEquals(List.of("join"), suggest(listener, Mode.FOLIA, new String[]{"jo"}, Snapshot.EMPTY));
         assertEquals(List.of("join"), suggest(listener, Mode.VELOCITY, new String[]{"help", "jo"}, Snapshot.EMPTY));

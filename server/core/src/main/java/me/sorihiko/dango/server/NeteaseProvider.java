@@ -51,6 +51,128 @@ public final class NeteaseProvider implements MusicProvider {
         if (result.has("songs")) for (JsonElement item : result.getAsJsonArray("songs")) tracks.add(track(item.getAsJsonObject()));
         return new Search(tracks, MusicProtocol.number(result, "songCount", 0) > offset + tracks.size());
     }
+    @Override public boolean supportsCatalog(String source) { return "netease".equals(source); }
+    @Override public Catalog catalog(String source, String kind, int page) throws Exception {
+        requireSource(source);
+        requireKind(kind);
+        if (page < 0 || page > 100) throw new IllegalArgumentException("Invalid playlist page");
+        if (page > 0) return new Catalog(List.of(), false);
+        String cookie = NeteaseCookie.load(directory);
+        if (kind.equals("charts")) {
+            JsonObject response = get("/api/toplist", cookie);
+            JsonArray list = response.getAsJsonArray("list");
+            if (list == null) throw new IllegalStateException("Music catalog failed");
+            List<Playlist> items = new ArrayList<>();
+            for (JsonElement element : list) {
+                if (!element.isJsonObject()) continue;
+                JsonObject row = element.getAsJsonObject();
+                long id = MusicProtocol.number(row, "id", 0);
+                String name = MusicProtocol.string(row, "name", "").strip();
+                if (id <= 0 || name.isEmpty()) continue;
+                items.add(new Playlist(Long.toString(id), name, MusicProtocol.string(row, "coverImgUrl", ""), count(row, "trackCount"), ""));
+            }
+            return new Catalog(items, false);
+        }
+        JsonObject response = get("/api/personalized/playlist?limit=30", cookie);
+        if (!response.has("result") || !response.get("result").isJsonArray()) throw new IllegalStateException("Music catalog failed");
+        List<Playlist> items = new ArrayList<>();
+        for (JsonElement element : response.getAsJsonArray("result")) {
+            if (!element.isJsonObject()) continue;
+            JsonObject row = element.getAsJsonObject();
+            long id = MusicProtocol.number(row, "id", 0);
+            String name = MusicProtocol.string(row, "name", "").strip();
+            if (id <= 0 || name.isEmpty()) continue;
+            items.add(new Playlist(Long.toString(id), name, MusicProtocol.string(row, "picUrl", ""), count(row, "trackCount"), ""));
+        }
+        return new Catalog(items, false);
+    }
+    @Override public PlaylistPage playlist(String source, String kind, String id, int page, int pageSize) throws Exception {
+        requireSource(source);
+        requireKind(kind);
+        long playlistId = playlistId(id);
+        if (page < 0 || page > 100 || pageSize < 1 || pageSize > MusicProtocol.PAGE_SIZE)
+            throw new IllegalArgumentException("Invalid playlist page");
+        String cookie = NeteaseCookie.load(directory);
+        Detail detail = detail(playlistId, cookie);
+        int total = detail.ids.size();
+        int from = page * pageSize;
+        if (from >= total)
+            return new PlaylistPage(Long.toString(playlistId), detail.name, detail.cover, Math.max(total, detail.trackCount), List.of(), false);
+        int to = Math.min(from + pageSize, total);
+        List<Track> tracks = songs(detail.ids.subList(from, to), cookie);
+        return new PlaylistPage(Long.toString(playlistId), detail.name, detail.cover, Math.max(total, detail.trackCount), tracks, to < total);
+    }
+    @Override public List<Track> playlistTracks(String source, String kind, String id, int limit) throws Exception {
+        requireSource(source);
+        requireKind(kind);
+        long playlistId = playlistId(id);
+        if (limit < 1 || limit > 100) throw new IllegalArgumentException("Invalid playlist page");
+        String cookie = NeteaseCookie.load(directory);
+        Detail detail = detail(playlistId, cookie);
+        return songs(detail.ids.subList(0, Math.min(limit, detail.ids.size())), cookie);
+    }
+    private static void requireSource(String source) {
+        if (!"netease".equals(source)) throw new IllegalArgumentException("Unsupported music source or song ID");
+    }
+    private static void requireKind(String kind) {
+        if (!"charts".equals(kind) && !"playlists".equals(kind)) throw new IllegalArgumentException("Invalid playlist");
+    }
+    private static long playlistId(String id) {
+        if (id == null || !id.matches("[1-9][0-9]{0,18}")) throw new IllegalArgumentException("Invalid playlist");
+        try { return Long.parseLong(id); } catch (NumberFormatException e) { throw new IllegalArgumentException("Invalid playlist"); }
+    }
+    private static int count(JsonObject row, String key) {
+        long value = MusicProtocol.number(row, key, 0);
+        return (int) Math.max(0, Math.min(Integer.MAX_VALUE, value));
+    }
+    private record Detail(String name, String cover, int trackCount, List<Long> ids) {}
+    private Detail detail(long playlistId, String cookie) throws Exception {
+        JsonObject response = get("/api/v6/playlist/detail?id=" + playlistId + "&n=1&s=0", cookie);
+        JsonObject playlist = response.has("playlist") && response.get("playlist").isJsonObject() ? response.getAsJsonObject("playlist") : null;
+        if (playlist == null) throw new IllegalStateException("Playlist not found");
+        String name = MusicProtocol.string(playlist, "name", "").strip();
+        if (name.isEmpty()) throw new IllegalStateException("Playlist not found");
+        List<Long> ids = new ArrayList<>();
+        if (playlist.has("trackIds") && playlist.get("trackIds").isJsonArray()) {
+            for (JsonElement element : playlist.getAsJsonArray("trackIds")) {
+                if (!element.isJsonObject()) continue;
+                long trackId = MusicProtocol.number(element.getAsJsonObject(), "id", 0);
+                if (trackId > 0) ids.add(trackId);
+            }
+        }
+        if (ids.isEmpty() && playlist.has("tracks") && playlist.get("tracks").isJsonArray()) {
+            for (JsonElement element : playlist.getAsJsonArray("tracks")) {
+                if (!element.isJsonObject()) continue;
+                long trackId = MusicProtocol.number(element.getAsJsonObject(), "id", 0);
+                if (trackId > 0) ids.add(trackId);
+            }
+        }
+        return new Detail(name, MusicProtocol.string(playlist, "coverImgUrl", ""), count(playlist, "trackCount"), ids);
+    }
+    private List<Track> songs(List<Long> ids, String cookie) throws Exception {
+        if (ids.isEmpty()) return List.of();
+        JsonArray refs = new JsonArray();
+        for (long id : ids) {
+            JsonObject row = new JsonObject();
+            row.addProperty("id", id);
+            refs.add(row);
+        }
+        JsonObject response = get("/api/v3/song/detail?c=" + URLEncoder.encode(refs.toString(), StandardCharsets.UTF_8), cookie);
+        JsonArray songs = response.getAsJsonArray("songs");
+        if (songs == null) throw new IllegalStateException("Music catalog failed");
+        Map<Long, Track> found = new HashMap<>();
+        for (JsonElement element : songs) {
+            if (!element.isJsonObject()) continue;
+            Track track = track(element.getAsJsonObject());
+            if (track.id > 0 && !track.name.isBlank() && track.durationMs > 0) found.put(track.id, track);
+        }
+        List<Track> ordered = new ArrayList<>();
+        for (long id : ids) {
+            Track track = found.get(id);
+            if (track != null) ordered.add(track);
+        }
+        return ordered;
+    }
     @Override public Audio resolve(long id) throws Exception {
         if (id <= 0) throw new IllegalArgumentException("Invalid song ID");
         String cookie = NeteaseCookie.load(directory);

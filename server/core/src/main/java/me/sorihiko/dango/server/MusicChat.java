@@ -33,6 +33,11 @@ public final class MusicChat {
         return notice(m, text.hoverEvent(HoverEvent.showText(detail))).append(Component.space())
                 .append(action(m, m.render("join.button"), "/minekumusic join", m.render("join.hover"), false));
     }
+    public static Component batchAnnouncement(MusicMessages m, String channel, String player, int count) {
+        Component text = m.render("request.batch-announcement", "channel", channel, "player", player, "count", count);
+        return notice(m, text).append(Component.space())
+                .append(action(m, m.render("join.button"), "/minekumusic join", m.render("join.hover"), false));
+    }
     public static List<Component> search(MusicServer.Peer peer, String query, String searchId, int page, List<Track> tracks, boolean hasNext) {
         return search(MusicMessages.defaults(), peer, query, searchId, page, tracks, hasNext);
     }

@@ -30,6 +30,26 @@ class ServerConfigTest {
         }
     }
 
+    @Test void fabricPlatformIgnoresPaidBridgeSettingsAndReadsAdminOpLevel() throws Exception {
+        Path file = plugins.resolve("config.properties");
+        Files.writeString(file, "request-fee-enabled=true\nrequest-fee-amount=2.5\ncurrency-name=Fixture credits\neconomy-bridge-only=true\neconomy-bridge-secret=synthetic-configuration-secret\n");
+        ServerConfig first = ServerConfig.load(plugins, null, false);
+        assertFalse(first.requestFeeEnabled()); assertEquals(BigDecimal.ZERO, first.requestPrice());
+        assertFalse(first.economyBridgeOnly()); assertEquals("", first.economyBridgeSecret());
+        assertTrue(Files.exists(plugins.resolve("netease-cookie.json")));
+        assertTrue(Files.exists(plugins.resolve("qq-cookie.json")));
+        assertEquals(2, first.adminOpLevel());
+        Files.writeString(file, "server-id=" + first.serverId() + "\nrequest-fee-enabled=true\nrequest-fee-amount=2.5\ncurrency-name=Fixture credits\neconomy-bridge-only=true\neconomy-bridge-secret=synthetic-other-secret\nadmin-op-level=4\n");
+        ServerConfig reloaded = ServerConfig.load(plugins, first, false);
+        assertFalse(reloaded.requestFeeEnabled()); assertFalse(reloaded.economyBridgeOnly());
+        assertEquals("", reloaded.economyBridgeSecret()); assertEquals(4, reloaded.adminOpLevel());
+        assertEquals(first.serverId(), reloaded.serverId());
+        Files.writeString(file, "server-id=" + first.serverId() + "\nadmin-op-level=5\n");
+        assertThrows(IllegalArgumentException.class, () -> ServerConfig.load(plugins, first, false));
+        Files.writeString(file, "server-id=" + first.serverId() + "\nadmin-op-level=0\n");
+        assertThrows(IllegalArgumentException.class, () -> ServerConfig.load(plugins, first, false));
+    }
+
     @Test void chargingDefaultsToDisabledWithKuCurrency() throws Exception {
         ServerConfig config = ServerConfig.load(plugins);
         assertFalse(config.requestFeeEnabled()); assertEquals(BigDecimal.ZERO, config.requestPrice());
@@ -128,6 +148,26 @@ class ServerConfigTest {
         assertEquals("Existing channel", loaded.channelName());
         assertEquals("{\"queue\":[]}", Files.readString(selected.resolve("queue.json")));
         assertEquals("server-id=synthetic-original\n", Files.readString(original.resolve("config.properties")));
+    }
+
+    @Test void batchRequestOptionsDefaultAndValidate() throws Exception {
+        ServerConfig defaults = ServerConfig.load(plugins);
+        assertTrue(defaults.batchRequestEnabled());
+        assertFalse(defaults.batchRequestAdminOnly());
+        assertEquals(10, defaults.batchRequestLimit());
+        Path file = plugins.resolve("config.properties");
+        String header = "server-id=" + defaults.serverId() + "\n";
+        Files.writeString(file, header + "batch-request-enabled=false\nbatch-request-admin-only=true\nbatch-request-limit=25\n");
+        ServerConfig custom = ServerConfig.load(plugins, defaults);
+        assertFalse(custom.batchRequestEnabled());
+        assertTrue(custom.batchRequestAdminOnly());
+        assertEquals(25, custom.batchRequestLimit());
+        for (String setting : new String[]{"batch-request-limit=0", "batch-request-limit=101", "batch-request-enabled=yes", "batch-request-admin-only=1"}) {
+            Files.writeString(file, header + setting + "\n");
+            assertThrows(IllegalArgumentException.class, () -> ServerConfig.load(plugins, custom), setting);
+        }
+        Files.writeString(file, header + "batch-request-limit=100\n");
+        assertEquals(100, ServerConfig.load(plugins, custom).batchRequestLimit());
     }
 
     @Test void explicitNewConfigTakesPrecedenceWithoutChangingLegacyFiles() throws Exception {

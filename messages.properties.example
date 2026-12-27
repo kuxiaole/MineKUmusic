@@ -149,6 +149,9 @@ help.footer=<muted>使用 /music join 或聊天公告按钮加入收听，也可
 # 点歌成功后向所有在线玩家广播；{player} 为点歌人，{song} 为缩略歌名，{artists} 为缩略歌手，{channel} 为频道名称。
 request.announcement=<heading>{player}</heading><primary> 点了《{song}》</primary><muted> · {artists}，已加入「{channel}」播放队列。</muted>
 
+# 整单点歌成功后向所有在线玩家广播；{player} 为点歌人，{count} 为加入歌曲数，{channel} 为频道名称。
+request.batch-announcement=<heading>{player}</heading><primary> 从排行榜或歌单添加了 {count} 首歌</primary><muted>，已加入「{channel}」播放队列。</muted>
+
 # 点歌公告中加入频道的按钮文字；点击动作固定为 /minekumusic join，仅加入收听，不点歌或扣款。
 join.button=点击加入全服音乐
 
@@ -550,6 +553,27 @@ result.music-response-is-too-large=<error>音源返回内容过大。</error>
 
 # 业务提示：音乐搜索失败；无占位符。
 result.music-search-failed=<error>音乐搜索失败</error>
+
+# 排行榜或歌单读取失败；无占位符。
+result.music-catalog-failed=<error>排行榜或歌单读取失败，请稍后重试。</error>
+# 当前服务端未提供排行榜或歌单；无占位符。
+result.music-catalog-is-unavailable=<error>当前服务端未提供排行榜和歌单。</error>
+# 歌单或排行榜不存在或无法访问；无占位符。
+result.playlist-not-found=<error>没有找到这个歌单或排行榜。</error>
+# 歌单或排行榜参数不合法；无占位符。
+result.invalid-playlist=<error>歌单或排行榜参数不合法。</error>
+# 歌单或排行榜页码不合法；无占位符。
+result.invalid-playlist-page=<error>歌单或排行榜页码不合法。</error>
+# 服务端关闭了整单点歌；无占位符。
+result.playlist-batch-requests-are-disabled=<error>服务器已关闭整单点歌。</error>
+# 仅管理员可整单点歌；无占位符。
+result.only-administrators-can-add-a-whole-playlist-to-the-queue=<error>只有管理员可以整单点歌。</error>
+# 收费点歌模式下不支持整单点歌；无占位符。
+result.playlist-batch-requests-are-unavailable-when-paid-requests-are-enabled=<error>开启点歌收费时不支持整单点歌。</error>
+# 歌单里没有可以加入队列的歌曲；无占位符。
+result.no-songs-from-this-playlist-can-be-added=<error>这个歌单里没有可以加入队列的歌曲。</error>
+# 整单点歌成功提示；无占位符。
+result.playlist-songs-added-to-the-queue=<success>歌单歌曲已加入队列</success>
 
 # 业务提示：网易云仅返回试听片段，请检查服务端账号的播放权限；无占位符。
 result.netease-returned-only-a-preview-check-the-server-account-s-playback-rights=<error>网易云仅返回试听片段，请检查服务端账号的播放权限</error>

@@ -76,6 +76,36 @@ public final class QueueEngine {
         Entry entry = new Entry(track, id, name); entry.entryId = entryId; queue.add(entry);
         lastRequest.put(id, clock.getAsLong()); queueRevision = ++revision; return entry;
     }
+    /** Batch requests validate the queue and cooldown once; per-player pending limits use the batch-limit setting instead. */
+    public void validateBatchRequest(String id) {
+        if (!subscribed(id)) throw new RuleException("Join the channel before requesting a song");
+        if (queue.size() >= queueLimit) throw new RuleException("The queue is full");
+        Long last = lastRequest.get(id);
+        if (last != null && clock.getAsLong() - last < cooldownNanos) throw new RuleException("Please wait before requesting another song");
+    }
+    public int queueRoom() { return Math.max(0, queueLimit - queue.size()); }
+    public List<Entry> addBatch(String id, String name, List<Track> tracks, int limit) {
+        List<Entry> added = new ArrayList<>();
+        if (limit <= 0 || queue.size() >= queueLimit) return added;
+        if (automatic()) skip();
+        int room = Math.min(limit, queueLimit - queue.size());
+        Set<MusicProtocol.SongRef> present = new HashSet<>();
+        if (current != null) present.add(current.track.ref());
+        for (Entry entry : queue) present.add(entry.track.ref());
+        for (Track track : tracks) {
+            if (added.size() >= room) break;
+            validateTrack(track);
+            if (!present.add(track.ref())) continue;
+            Entry entry = new Entry(track, id, name);
+            queue.add(entry);
+            added.add(entry);
+        }
+        if (!added.isEmpty()) {
+            lastRequest.put(id, clock.getAsLong());
+            queueRevision = ++revision;
+        }
+        return added;
+    }
     public void remove(String id, String entryId, boolean admin) {
         if (!admin && !subscribed(id)) throw new RuleException("Join the channel before withdrawing a song");
         Entry found = queue.stream().filter(e -> e.entryId.equals(entryId)).findFirst()

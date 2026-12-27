@@ -1,7 +1,10 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import java.util.Properties
 
-plugins { id("com.gradleup.shadow") version "9.2.2" apply false }
+plugins {
+    id("com.gradleup.shadow") version "9.2.2" apply false
+    id("net.fabricmc.fabric-loom") version "1.19.7" apply false
+}
 val releaseVersion = Properties().apply { rootDir.resolve("../version.properties").inputStream().use { load(it) } }.getProperty("version")
 subprojects {
     apply(plugin = "java-library")
@@ -10,6 +13,7 @@ subprojects {
     repositories {
         mavenCentral()
         maven("https://repo.papermc.io/repository/maven-public/")
+        maven("https://maven.fabricmc.net/")
     }
     extensions.configure<JavaPluginExtension> { toolchain.languageVersion.set(JavaLanguageVersion.of(25)) }
     tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8"; options.release.set(25) }
@@ -31,6 +35,12 @@ subprojects {
             relocate("kotlin", "me.sorihiko.dango.server.libs.kotlin")
             relocate("com.google.zxing", "me.sorihiko.dango.server.libs.zxing")
             relocate("org.bstats", "me.sorihiko.dango.server.libs.bstats")
+            if (project.name == "fabric") {
+                archiveVersion.set("${project.version}+26.4.1")
+                archiveClassifier.set("fabric")
+                relocate("net.kyori", "me.sorihiko.dango.server.libs.kyori")
+                mergeServiceFiles()
+            }
             from(rootDir.resolve("../LICENSE"))
             from(rootDir.resolve("../CREDITS.md"))
             into("META-INF/licenses") {

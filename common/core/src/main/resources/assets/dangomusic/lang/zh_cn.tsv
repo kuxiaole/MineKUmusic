@@ -712,3 +712,26 @@ Could not read your saved albums. Please retry.	没能读到收藏的专辑，�
 Filter albums...	筛选专辑…
 QQ Music daily picks are unavailable. Please retry.	暂时读不到 QQ 音乐的每日推荐，请重试。
 Kugou playlist is unavailable. Please retry.	读不到这个酷狗歌单，请重试。
+Paste playlist link or ID...	粘贴歌单链接或 ID…
+Loading playlist...	正在加载歌单…
+No charts available	暂无排行榜
+Back	返回
+Add all	整单加入
+Adding...	正在加入…
+Add up to %d songs to the queue	最多整单加入 %d 首歌曲
+Open playlist	打开歌单
+Playlist	歌单
+No songs in this playlist	这个歌单里没有歌曲
+Added %d songs to the queue	已将 %d 首歌加入队列
+Skipped %d duplicates	跳过 %d 首重复歌曲
+Failed to add %d songs	%d 首歌添加失败
+Playlist batch requests are disabled	服务器已关闭整单点歌。
+Only administrators can add a whole playlist to the queue	只有管理员可以整单点歌。
+Playlist batch requests are unavailable when paid requests are enabled	开启点歌收费时不支持整单点歌。
+No songs from this playlist can be added	这个歌单里没有可以加入队列的歌曲。
+Playlist songs added to the queue	歌单歌曲已加入队列
+Music catalog failed	排行榜或歌单读取失败，请稍后重试。
+Music catalog is unavailable	当前服务端未提供排行榜和歌单。
+Playlist not found	没有找到这个歌单或排行榜。
+Invalid playlist	歌单或排行榜参数不合法。
+Invalid playlist page	歌单或排行榜页码不合法。
