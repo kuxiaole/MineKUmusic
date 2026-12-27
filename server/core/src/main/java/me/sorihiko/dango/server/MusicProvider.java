@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public interface MusicProvider extends AutoCloseable {
+    /** Upper bound for songs fetched or accepted in one playlist batch request. */
+    int MAX_PLAYLIST_BATCH = 2000;
     record Search(List<Track> tracks, boolean hasNext) {}
     record Audio(Track track, String url, String lrc, String yrc) {}
     /** Catalog entry for a chart or recommended/public playlist; chart entries may carry a group name. */
@@ -49,8 +51,9 @@ public interface MusicProvider extends AutoCloseable {
         }
         return new Resolution(resolved, failed);
     }
-    /** First tracks of a chart or playlist for a batch request; limit is at most 100. */
+    /** First tracks of a chart or playlist for a batch request; limit is at most {@link #MAX_PLAYLIST_BATCH}. */
     default List<Track> playlistTracks(String source, String kind, String id, int limit) throws Exception {
+        if (limit < 1 || limit > MAX_PLAYLIST_BATCH) throw new IllegalArgumentException("Invalid playlist page");
         List<Track> tracks = new ArrayList<>();
         for (int page = 0; tracks.size() < limit && page <= 100; page++) {
             PlaylistPage found = playlist(source, kind, id, page, MusicProtocol.PAGE_SIZE);

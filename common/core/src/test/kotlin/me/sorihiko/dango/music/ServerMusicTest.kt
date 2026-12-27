@@ -784,6 +784,25 @@ class ServerMusicTest {
         }
     }
 
+    @Test fun unlimitedBatchLimitSendsMoreThanOneHundredReferences() {
+        val previous = me.sorihiko.dango.i18n.I18n.language
+        me.sorihiko.dango.i18n.I18n.language = me.sorihiko.dango.i18n.I18n.ENGLISH
+        try {
+            welcome(catalog = true, batch = true, batchLimit = -1); join()
+            assertEquals(-1, ServerMusic.batchLimit)
+            sent.clear()
+            val tracks = (1..250).map { i ->
+                NeteaseTrack(1000L + i, "Track $i", listOf("A"), 180000, "", MusicSource.NETEASE, (1000 + i).toString())
+            }
+            assertTrue(ServerMusic.requestBatchTracks(tracks))
+            val batch = sent.single()
+            assertEquals("batchSongs", batch.get("type").asString)
+            assertEquals(250, batch.getAsJsonObject("body").getAsJsonArray("tracks").size())
+        } finally {
+            me.sorihiko.dango.i18n.I18n.language = previous
+        }
+    }
+
     @Test fun pushedPlaylistsSendSupportedReferencesIncludingKugou() {
         val previous = me.sorihiko.dango.i18n.I18n.language
         me.sorihiko.dango.i18n.I18n.language = me.sorihiko.dango.i18n.I18n.ENGLISH

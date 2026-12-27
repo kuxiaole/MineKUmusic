@@ -109,9 +109,8 @@ internal class GridPage(private val screen: MusicScreen) {
                         // 悬停：左下角一个整单推全服按钮；点击区域先登记，优先于整张卡片
                         val loading = pushingId == p.id
                         val small = LayoutBounds(cover.x + 10f, cover.bottom - 40f, 30f, 30f)
-                        ui.ctx.drawShape(small, ShapeStyle(if (loading) Theme.CARD_HOVER else Theme.CARD, 15f))
-                        ui.icon(if (loading) "…" else "↑", small.x + 15f, small.y + 15f, 12f,
-                            if (loading) Theme.TEXT_TERTIARY else RED)
+                        ui.ctx.drawShape(small, ShapeStyle(if (loading) Theme.ACCENT.copy(a = 0.55f) else Theme.ACCENT, 15f))
+                        ui.icon(if (loading) "…" else "↑", small.x + 15f, small.y + 15f, 12f, Theme.TEXT_PRIMARY)
                         ui.tooltip(small, I18n.text(if (loading) "Loading..." else "Push to server"))
                         ui.hits += small.intersect(area) to {
                             if (pushingId == -1L && !ServerMusic.batchRequesting && !ServerMusic.requestingSong) {

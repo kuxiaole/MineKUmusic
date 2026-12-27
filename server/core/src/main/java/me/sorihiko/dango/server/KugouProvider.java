@@ -127,7 +127,7 @@ public final class KugouProvider {
     public List<Track> playlistTracks(String source, String kind, String id, int limit) throws Exception {
         requireSource(source); requireKind(kind);
         long nativeId = numericId(id);
-        if (limit < 1 || limit > 100) throw new IllegalArgumentException("Invalid playlist page");
+        if (limit < 1 || limit > MusicProvider.MAX_PLAYLIST_BATCH) throw new IllegalArgumentException("Invalid playlist page");
         List<Track> tracks = new ArrayList<>();
         for (int page = 0; tracks.size() < limit && page <= 100; page++) {
             PlaylistPage found = "charts".equals(kind) ? chartPage(nativeId, page, MusicProtocol.PAGE_SIZE)

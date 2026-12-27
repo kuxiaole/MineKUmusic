@@ -17,7 +17,7 @@ import static me.sorihiko.dango.protocol.MusicProtocol.*;
 
 public final class MusicServer implements AutoCloseable {
     private static final long PREFETCH_WINDOW_MS = 30_000L;
-    private static final int MAX_CLIENT_BATCH = 100;
+    private static final int MAX_CLIENT_BATCH = MusicProvider.MAX_PLAYLIST_BATCH;
     private static final long PREFETCH_MAX_AGE_NANOS = TimeUnit.MINUTES.toNanos(1);
     public record Peer(UUID id, String name, boolean use, boolean request, boolean vote, boolean admin) {}
     public interface Endpoint {
@@ -781,7 +781,8 @@ public final class MusicServer implements AutoCloseable {
         int room = prepareBatch(peer, session);
         session.pending.add(rid);
         activeBatches.add(peer.id());
-        int fetchLimit = Math.min(100, Math.max(room * 2, 20));
+        int fetchLimit = room >= MusicProvider.MAX_PLAYLIST_BATCH / 2 ? MusicProvider.MAX_PLAYLIST_BATCH
+                : Math.min(MusicProvider.MAX_PLAYLIST_BATCH, Math.max(room * 2, 20));
         CompletableFuture.supplyAsync(() -> {
             try { return fetchPlaylistTracks(source, kind, id, fetchLimit); }
             catch (Exception e) { throw new CompletionException(e); }
@@ -790,7 +791,7 @@ public final class MusicServer implements AutoCloseable {
             if (failure != null) { activeBatches.remove(peer.id()); result(peer, rid, false, reason(failure)); return; }
             try {
                 engine.validateBatchRequest(peer.id().toString());
-                int available = Math.min(config.batchRequestLimit(), engine.queueRoom());
+                int available = batchRoom();
                 if (available <= 0) throw new QueueEngine.RuleException("The queue is full");
                 BatchSelection selection = selectBatchTracks(tracks, available);
                 if (selection.tracks().isEmpty())
@@ -833,7 +834,7 @@ public final class MusicServer implements AutoCloseable {
             if (sessions.get(peer.id()) != session) { activeBatches.remove(peer.id()); return; }
             try {
                 engine.validateBatchRequest(peer.id().toString());
-                int available = Math.min(config.batchRequestLimit(), engine.queueRoom());
+                int available = batchRoom();
                 if (available <= 0) throw new QueueEngine.RuleException("The queue is full");
                 BatchReferenceSelection selection = selectBatchRefs(refs, available);
                 if (selection.refs().isEmpty())
@@ -850,6 +851,12 @@ public final class MusicServer implements AutoCloseable {
             }
         });
     }
+    /** Available queue slots for a batch, respecting an unlimited batch or queue limit (-1). */
+    private int batchRoom() {
+        int room = engine.queueRoom();
+        int limit = config.batchRequestLimit();
+        return limit < 0 ? room : Math.min(limit, room);
+    }
     /** Shared batch request checks; returns the available queue slots for this request. */
     private int prepareBatch(Peer peer, Session session) {
         if (!config.batchRequestEnabled()) throw new QueueEngine.RuleException("Playlist batch requests are disabled");
@@ -862,13 +869,13 @@ public final class MusicServer implements AutoCloseable {
                 || requests.stream().anyMatch(r -> r.peer.id().equals(peer.id())))
             throw new QueueEngine.RuleException("A song request is already being processed");
         engine.validateBatchRequest(peer.id().toString());
-        int room = Math.min(config.batchRequestLimit(), engine.queueRoom());
+        int room = batchRoom();
         if (room <= 0) throw new QueueEngine.RuleException("The queue is full");
         return room;
     }
     private List<Track> fetchPlaylistTracks(String source, String kind, String id, int limit) throws Exception {
         List<Track> tracks = provider.playlistTracks(source, kind, id, limit);
-        if (tracks == null || tracks.size() > 100) throw new IllegalStateException("Music catalog failed");
+        if (tracks == null || tracks.size() > MusicProvider.MAX_PLAYLIST_BATCH) throw new IllegalStateException("Music catalog failed");
         List<Track> valid = new ArrayList<>();
         for (Track track : tracks) {
             if (valid.size() >= limit) break;
@@ -935,7 +942,7 @@ public final class MusicServer implements AutoCloseable {
             engine.validateBatchRequest(peer.id().toString());
             if (!generation.equals(batchGeneration(sources)))
                 throw new QueueEngine.RuleException("The server music account has changed. Please refresh.");
-            int room = Math.min(config.batchRequestLimit(), engine.queueRoom());
+            int room = batchRoom();
             if (room <= 0) throw new QueueEngine.RuleException("The queue is full");
             List<MusicProvider.Audio> fresh = resolved == null ? List.of() : resolved.resolved();
             List<Track> tracks = new ArrayList<>();
@@ -1260,6 +1267,12 @@ public final class MusicServer implements AutoCloseable {
                         int page = args.length == 2 ? Integer.parseInt(args[1]) - 1 : 0;
                         endpoint.chat(peer.id(), MusicChat.history(messages, peer, engine.history(), page));
                     }
+                    case "clearhistory" -> {
+                        if (args.length != 1) throw messages.failure("command.usage", "usage", MusicCommands.usage(messages, cmd));
+                        int cleared = engine.clearHistory();
+                        if (cleared > 0) changed();
+                        tell(peer.id(), "history.cleared", "count", cleared);
+                    }
                     case "diagnose" -> {
                         if (args.length != 1) throw messages.failure("command.usage", "usage", MusicCommands.usage(messages, cmd));
                         diagnose(peer);
@@ -1314,7 +1327,8 @@ public final class MusicServer implements AutoCloseable {
         String playback = engine.paused() ? "paused" : engine.current() == null ? "idle"
                 : engine.automatic() ? "automatic" : engine.isReady() ? "playing" : "loading";
         lines.add(messages.render("diagnose.queue", "status", messages.render("diagnose." + playback),
-                "listeners", engine.listeners(), "size", engine.queue().size(), "limit", config.queueLimit(),
+                "listeners", engine.listeners(), "size", engine.queue().size(),
+                "limit", config.queueLimit() < 0 ? messages.render("diagnose.unlimited") : config.queueLimit(),
                 "wait", formatWait(engine.waitMs(engine.queue().size())), "history", engine.history().size()));
         lines.add(messages.render("diagnose.storage", "mode", messages.render(store.recovering() ? "diagnose.recovery" : "diagnose.normal"),
                 "write", messages.render(lastWrite.isCompletedExceptionally() ? "diagnose.failure" : lastWrite.isDone() ? "diagnose.success" : "diagnose.processing"),

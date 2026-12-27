@@ -285,11 +285,19 @@ history.row=<muted>{index}. </muted><primary>{song} / {artists}</primary><muted>
 history.empty=<muted>还没有播放记录。</muted>
 # 再次发起点歌的按钮。
 history.request=重新点歌
+# 清空播放历史的按钮。
+history.clear=清空播放历史
+# 清空播放历史按钮的悬浮说明。
+history.clear-hover=<error>清空全服播放历史，所有玩家都不再看到这些记录</error>
+# 清空播放历史结果；{count} 为清除的歌曲数。
+history.cleared=<success>播放历史已清空（共 {count} 首）。</success>
 
 # 管理员诊断标题。
 diagnose.title=全服音乐诊断
 # 队列、听众与预计总等待时长。
 diagnose.queue=<heading>频道</heading> {status} · {listeners} 人收听 · 待播 {size}/{limit} · 剩余约 {wait} · 历史 {history} 首
+# 队列上限为 -1 时的显示文字。
+diagnose.unlimited=不限
 # 队列持久化与备份状态。
 diagnose.storage=<heading>队列存档</heading> {mode} · 写入 {write} · 备份 {backup}
 # 空闲歌单长度与连续失败次数。
@@ -489,6 +497,11 @@ command.remove.description=管理员删除指定待播歌曲；已支付的费�
 command.clear.arguments=
 # clear 指令帮助说明。
 command.clear.description=管理员停止当前歌曲并清空待播队列；不自动退款
+
+# clearhistory 指令参数的显示文字，不改变指令实际语法。
+command.clearhistory.arguments=
+# clearhistory 指令帮助说明。
+command.clearhistory.description=管理员清空全服播放历史
 
 # reload 指令参数的显示文字，不改变指令实际语法。
 command.reload.arguments=

@@ -96,6 +96,9 @@ public final class MusicChat {
                     : m.render("button.disabled", "label", m.render("search.next"));
             lines.add(Component.empty().append(previous).append(m.render("button.separator")).append(next));
         }
+        if (peer.admin() && !peer.id().equals(MusicServer.console().id())) {
+            lines.add(action(m, m.render("history.clear"), "/minekumusic clearhistory", m.render("history.clear-hover"), false));
+        }
         return List.copyOf(lines);
     }
     private static Component source(MusicMessages m, Track track) {

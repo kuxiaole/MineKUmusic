@@ -96,6 +96,13 @@ class MusicServerTest {
             server.command(listener, new String[]{"history", "3"});
             await(() -> wire.chat.stream().anyMatch(line -> line.text.contains("重新点歌")));
             assertTrue(wire.chat.stream().anyMatch(line -> line.text.contains("恢复后约等 1:03:00")));
+            var admin = new MusicServer.Peer(UUID.randomUUID(), "Admin", true, true, true, true);
+            server.command(admin, new String[]{"clearhistory"});
+            await(() -> wire.chat.stream().anyMatch(line -> line.text.contains("播放历史已清空")));
+            send(server, listener, "history", "history-after-clear", page);
+            await(() -> wire.of(listener.id(), "historyPage").size() >= 2);
+            assertTrue(wire.last(listener.id(), "historyPage").get("entries").getAsJsonArray().isEmpty());
+            await(() -> wire.last(listener.id(), "snapshot").get("historySize").getAsInt() == 0);
             assertTrue(wire.errors.isEmpty(), wire.errors.toString());
         }
     }

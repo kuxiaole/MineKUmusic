@@ -128,23 +128,33 @@ class QqApi(private val account: NativeAccount?) {
     }
     /** First tracks of a public QQ Music chart or playlist, used before batch queueing. */
     fun playlistTracks(kind: String, id: Long, limit: Int): List<NeteaseTrack> {
-        require(id > 0 && limit in 1..100)
-        return when (kind) {
-            "charts" -> {
-                val data = cgi("music.musicToplist.Toplist", "GetDetail", JsonObject().apply {
-                    addProperty("topId", id); addProperty("offset", 0); addProperty("num", limit); addProperty("preview", false)
-                })
-                data.array("songInfoList").mapNotNull { element -> if (element.isJsonObject) parseTrack(element.asJsonObject) else null }.filter(::playable)
+        require(id > 0 && limit in 1..2000)
+        val tracks = ArrayList<NeteaseTrack>()
+        var offset = 0
+        while (tracks.size < limit && offset < limit * 2) {
+            val take = minOf(limit - tracks.size, 100)
+            val raw = when (kind) {
+                "charts" -> {
+                    val data = cgi("music.musicToplist.Toplist", "GetDetail", JsonObject().apply {
+                        addProperty("topId", id); addProperty("offset", offset); addProperty("num", take); addProperty("preview", false)
+                    })
+                    data.array("songInfoList")
+                }
+                "playlists" -> {
+                    val data = cgi("music.srfDissInfo.aiDissInfo", "uniform_get_Dissinfo", JsonObject().apply {
+                        addProperty("disstid", id); addProperty("enc_host_uin", ""); addProperty("tag", 1); addProperty("userinfo", 1)
+                        addProperty("song_begin", offset); addProperty("song_num", take); addProperty("onlysonglist", 0)
+                    })
+                    data.array("songlist")
+                }
+                else -> throw IllegalArgumentException("Invalid playlist")
             }
-            "playlists" -> {
-                val data = cgi("music.srfDissInfo.aiDissInfo", "uniform_get_Dissinfo", JsonObject().apply {
-                    addProperty("disstid", id); addProperty("enc_host_uin", ""); addProperty("tag", 1); addProperty("userinfo", 1)
-                    addProperty("song_begin", 0); addProperty("song_num", limit); addProperty("onlysonglist", 0)
-                })
-                data.array("songlist").mapNotNull { element -> if (element.isJsonObject) parseTrack(element.asJsonObject) else null }.filter(::playable)
-            }
-            else -> throw IllegalArgumentException("Invalid playlist")
+            val page = raw.mapNotNull { element -> if (element.isJsonObject) parseTrack(element.asJsonObject) else null }.filter(::playable)
+            tracks.addAll(page)
+            if (raw.size() == 0 || raw.size() < take) break
+            offset += raw.size()
         }
+        return tracks.take(limit)
     }
     private fun playable(track: NeteaseTrack): Boolean = track.durationMs > 0 && track.name.isNotBlank()
     private fun secure(url: String): String = if (url.startsWith("http://")) "https://" + url.substring(7) else url

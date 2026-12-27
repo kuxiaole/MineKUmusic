@@ -15,6 +15,7 @@ import java.util.*;
 
 /** Resolves audio using the server account's ordinary playback entitlement. */
 public final class NeteaseProvider implements MusicProvider {
+    private static final int LOOKUP_CHUNK = 100;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))
             .followRedirects(HttpClient.Redirect.NEVER).build();
     private final Path directory;
@@ -107,7 +108,7 @@ public final class NeteaseProvider implements MusicProvider {
         requireSource(source);
         requireKind(kind);
         long playlistId = playlistId(id);
-        if (limit < 1 || limit > 100) throw new IllegalArgumentException("Invalid playlist page");
+        if (limit < 1 || limit > MusicProvider.MAX_PLAYLIST_BATCH) throw new IllegalArgumentException("Invalid playlist page");
         String cookie = NeteaseCookie.load(directory);
         Detail detail = detail(playlistId, cookie);
         return songs(detail.ids.subList(0, Math.min(limit, detail.ids.size())), cookie);
@@ -160,7 +161,17 @@ public final class NeteaseProvider implements MusicProvider {
         }
         return ordered;
     }
+    private static List<List<Long>> chunks(List<Long> ids) {
+        List<List<Long>> chunks = new ArrayList<>();
+        for (int from = 0; from < ids.size(); from += LOOKUP_CHUNK) chunks.add(ids.subList(from, Math.min(from + LOOKUP_CHUNK, ids.size())));
+        return chunks;
+    }
     private Map<Long, Track> details(List<Long> ids, String cookie) throws Exception {
+        Map<Long, Track> found = new LinkedHashMap<>();
+        for (List<Long> chunk : chunks(ids)) found.putAll(detailsChunk(chunk, cookie));
+        return found;
+    }
+    private Map<Long, Track> detailsChunk(List<Long> ids, String cookie) throws Exception {
         if (ids.isEmpty()) return Map.of();
         JsonArray refs = new JsonArray();
         for (long id : ids) {
@@ -180,6 +191,11 @@ public final class NeteaseProvider implements MusicProvider {
         return found;
     }
     private Map<Long, JsonObject> playback(List<Long> ids, String cookie) throws Exception {
+        Map<Long, JsonObject> rows = new LinkedHashMap<>();
+        for (List<Long> chunk : chunks(ids)) rows.putAll(playbackChunk(chunk, cookie));
+        return rows;
+    }
+    private Map<Long, JsonObject> playbackChunk(List<Long> ids, String cookie) throws Exception {
         if (ids.isEmpty()) return Map.of();
         String list = "[" + String.join(",", ids.stream().map(String::valueOf).toList()) + "]";
         JsonObject response = get("/api/song/enhance/player/url?ids=" + URLEncoder.encode(list, StandardCharsets.UTF_8) + "&br=192000", cookie);
@@ -240,8 +256,14 @@ public final class NeteaseProvider implements MusicProvider {
         if (ids.isEmpty()) return new Resolution(resolved, failed);
         try {
             String cookie = NeteaseCookie.load(directory);
-            Map<Long, Track> found = details(ids, cookie);
-            Map<Long, JsonObject> playback = playback(ids, cookie);
+            Map<Long, Track> found = new LinkedHashMap<>();
+            Map<Long, JsonObject> playback = new LinkedHashMap<>();
+            for (List<Long> chunk : chunks(ids)) {
+                try { found.putAll(detailsChunk(chunk, cookie)); } catch (Exception ignored) { /* Count each song as failed below. */ }
+            }
+            for (List<Long> chunk : chunks(ids)) {
+                try { playback.putAll(playbackChunk(chunk, cookie)); } catch (Exception ignored) { /* Count each song as failed below. */ }
+            }
             boolean withLyrics = true;
             for (long id : ordered) {
                 if (id <= 0) continue;

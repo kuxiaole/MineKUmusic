@@ -168,6 +168,23 @@ class ServerConfigTest {
         }
         Files.writeString(file, header + "batch-request-limit=100\n");
         assertEquals(100, ServerConfig.load(plugins, custom).batchRequestLimit());
+        Files.writeString(file, header + "batch-request-limit=-1\n");
+        assertEquals(-1, ServerConfig.load(plugins, custom).batchRequestLimit());
+    }
+
+    @Test void minusOneDisablesQueueAndPlayerLimits() throws Exception {
+        Path file = plugins.resolve("config.properties");
+        String header = "server-id=synthetic-unlimited\n";
+        Files.writeString(file, header + "player-queue-limit=-1\nqueue-limit=-1\nbatch-request-limit=-1\n");
+        ServerConfig config = ServerConfig.load(plugins);
+        assertEquals(-1, config.playerLimit());
+        assertEquals(-1, config.queueLimit());
+        assertEquals(-1, config.batchRequestLimit());
+        for (String setting : new String[]{"player-queue-limit=0", "player-queue-limit=101",
+                "queue-limit=0", "queue-limit=1001"}) {
+            Files.writeString(file, header + setting + "\n");
+            assertThrows(IllegalArgumentException.class, () -> ServerConfig.load(plugins), setting);
+        }
     }
 
     @Test void explicitNewConfigTakesPrecedenceWithoutChangingLegacyFiles() throws Exception {

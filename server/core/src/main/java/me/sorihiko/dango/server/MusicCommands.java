@@ -21,6 +21,7 @@ public final class MusicCommands {
             new Definition("join", false),
             new Definition("queue", true),
             new Definition("history", true),
+            new Definition("clearhistory", false),
             new Definition("search", true),
             new Definition("searchpage", true),
             new Definition("request", true),
@@ -36,7 +37,7 @@ public final class MusicCommands {
             new Definition("login", true),
             new Definition("payment", true)
     );
-    private static final Set<String> ADMIN = Set.of("skip", "pause", "resume", "remove", "clear", "reload", "payment", "login", "diagnose");
+    private static final Set<String> ADMIN = Set.of("skip", "pause", "resume", "remove", "clear", "clearhistory", "reload", "payment", "login", "diagnose");
     private MusicCommands() {}
     public static String name(String[] args) { return args.length == 0 ? "help" : args[0].toLowerCase(Locale.ROOT); }
     public static boolean known(String command, Mode mode) {

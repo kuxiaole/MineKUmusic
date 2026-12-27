@@ -51,6 +51,10 @@ class MusicCommandsTest {
         assertEquals(List.of("kugou"), suggest(listener, Mode.FOLIA, new String[]{"request", "ku"}, Snapshot.EMPTY));
         assertEquals(List.of("netease", "qq", "kugou", "status", "cancel"), suggest(admin, Mode.FOLIA, new String[]{"login", ""}, Snapshot.EMPTY));
         assertTrue(suggest(listener, Mode.FOLIA, new String[]{"queue", "1", ""}, Snapshot.EMPTY).isEmpty());
+        assertEquals(List.of("clearhistory"), suggest(admin, Mode.FOLIA, new String[]{"clearh"}, Snapshot.EMPTY));
+        assertFalse(allowed(listener, "clearhistory", Mode.FOLIA));
+        assertTrue(allowed(admin, "clearhistory", Mode.FOLIA));
+        assertFalse(known("clearhistory", Mode.BRIDGE));
     }
     @Test void queueSuggestionsUseOwnEntriesAndActualPageCount() {
         List<QueueItem> items = IntStream.range(0, 41).mapToObj(i -> new QueueItem("synthetic-entry-" + i,

@@ -89,6 +89,7 @@
 | `/music search qq 夜航` | 改用 QQ 音乐搜索 |
 | `/music queue` | 查看队列和预计等待时间 |
 | `/music history` | 查看播放历史，点击重新点歌 |
+| `/music clearhistory` | 管理员清空全服播放历史 |
 | `/music vote` | 为当前歌曲投切歌票 |
 | `/music help` | 查看可用指令和权限 |
 

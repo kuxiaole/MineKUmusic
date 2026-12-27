@@ -319,6 +319,27 @@ class ServerCatalogTest {
         assertTrue(wire.errors.isEmpty(), wire.errors.toString());
     }
 
+    @Test void unlimitedBatchAndQueueLimitsAcceptLargeClientPlaylists() throws Exception {
+        Wire wire = new Wire();
+        var server = server(wire, config(-1, -1, -1, true, false), provider(true));
+        var player = peer("Requester", false);
+        hello(server, player); await(() -> !wire.of(player.id(), "welcome").isEmpty());
+        assertEquals(-1, wire.last(player.id(), "welcome").get("batchLimit").getAsInt());
+        join(server, player);
+        List<MusicProtocol.SongRef> refs = new ArrayList<>();
+        for (int i = 0; i < 150; i++) refs.add(new MusicProtocol.SongRef("netease", Integer.toString(1000 + i)));
+        JsonObject body = new JsonObject();
+        body.add("tracks", MusicProtocol.GSON.toJsonTree(refs));
+        send(server, player, "batchSongs", "songs-many", body);
+        await(() -> wire.result(player.id(), "songs-many") != null);
+        JsonObject result = wire.result(player.id(), "songs-many");
+        assertTrue(result.get("ok").getAsBoolean());
+        assertEquals(150, result.get("added").getAsInt());
+        assertEquals(0, result.get("failed").getAsInt());
+        await(() -> wire.last(player.id(), "snapshot").get("queueSize").getAsInt() == 149);
+        assertTrue(wire.errors.isEmpty(), wire.errors.toString());
+    }
+
     @Test void clientBatchSongsRequiresAnJoinedChannelAndHonorsAdminOnly() throws Exception {
         Wire wire = new Wire();
         var server = server(wire, config(1, 10, 3, true, false), provider(true));

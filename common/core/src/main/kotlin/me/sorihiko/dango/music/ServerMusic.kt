@@ -14,7 +14,7 @@ import kotlin.math.abs
 
 /** Network adapters and UI call this on the client thread. */
 object ServerMusic {
-    private const val MAX_BATCH_REFERENCES = 100
+    private const val MAX_BATCH_REFERENCES = 2000
     fun interface Transport { fun send(frame: ByteArray): Boolean }
     private var transport: Transport? = null
     private val assembler = MusicProtocol.Assembler()
@@ -233,7 +233,8 @@ object ServerMusic {
                     if (!historyAvailable) resetHistory()
                     catalogAvailable = MusicProtocol.bool(body, "catalog", false)
                     batchRequestAvailable = MusicProtocol.bool(body, "batchRequest", false)
-                    batchLimit = MusicProtocol.number(body, "batchLimit", 0).toInt().coerceIn(0, 100)
+                    val rawBatchLimit = MusicProtocol.number(body, "batchLimit", 0).toInt()
+                    batchLimit = if (rawBatchLimit < 0) -1 else rawBatchLimit.coerceIn(0, 100)
                     if (!catalogAvailable) { resetCatalog(); resetPlaylist() }
                     if (!batchRequestAvailable) {
                         if (batchRequesting) requestingSong = false
@@ -652,7 +653,8 @@ object ServerMusic {
     /** Pushes songs from the player's own playlists, recommendations or charts to the server queue. */
     fun requestBatchTracks(tracks: List<NeteaseTrack>): Boolean {
         if (!batchReady()) return false
-        val limit = maxOf(batchLimit * 2, 20).coerceAtMost(MAX_BATCH_REFERENCES)
+        val limit = if (batchLimit < 0) MAX_BATCH_REFERENCES
+            else maxOf(batchLimit * 2, 20).coerceAtMost(MAX_BATCH_REFERENCES)
         val refs = tracks.asSequence()
             .filter { canRequestTrack(it) && !it.cloud && it.nativeId.isNotBlank() }
             .map { MusicProtocol.SongRef(it.source.key, it.nativeId) }

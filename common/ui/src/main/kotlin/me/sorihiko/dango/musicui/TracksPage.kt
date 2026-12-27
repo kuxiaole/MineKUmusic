@@ -354,11 +354,11 @@ internal class TracksPage(private val screen: MusicScreen) {
             val pushes = tracks
             val busy = ServerMusic.batchRequesting || ServerMusic.requestingSong
             val sb = LayoutBounds(x + playWidth + 10f, y + (if (headerH > 100f) 64f else 52f) - 6f, pushWidth, 30f)
-            ctx.drawShape(sb, ShapeStyle(if (busy) Theme.CARD else if (ui.hover(sb)) Theme.CARD_HOVER else Theme.CARD, 15f))
-            val ink = if (busy) Theme.TEXT_TERTIARY else Theme.TEXT_PRIMARY
-            ui.icon("↑", sb.x + 17f, sb.y + 15f, 12f, if (busy) Theme.TEXT_TERTIARY else RED)
-            ui.text(pushLabel, sb.x + 30f, sb.y + 9f, 12f, ink, Theme.FONT_SEMIBOLD)
-            ui.tooltip(sb, I18n.format("Push up to %d songs to the server queue", ServerMusic.batchLimit))
+            ctx.drawShape(sb, ShapeStyle(if (busy) Theme.ACCENT.copy(a = 0.55f) else if (ui.hover(sb)) Theme.ACCENT.copy(a = 0.85f) else Theme.ACCENT, 15f))
+            ui.icon("↑", sb.x + 17f, sb.y + 15f, 12f, Theme.TEXT_PRIMARY)
+            ui.text(pushLabel, sb.x + 30f, sb.y + 9f, 12f, Theme.TEXT_PRIMARY, Theme.FONT_SEMIBOLD)
+            ui.tooltip(sb, if (ServerMusic.batchLimit < 0) I18n.text("Push songs to the server queue")
+                else I18n.format("Push up to %d songs to the server queue", ServerMusic.batchLimit))
             if (!busy) ui.hits += sb to {
                 if (!ServerMusic.requestBatchTracks(pushes) && !ServerMusic.joined) screen.go(Page.PARTY)
             }

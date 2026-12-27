@@ -294,11 +294,12 @@ internal class PartyPage(private val screen: MusicScreen) {
         if (batchW > 0f) {
             val enabled = channel.joined && channel.canRequest && !channel.requestingSong && !channel.playlistLoading
             val label = if (channel.batchRequesting) I18n.text("Adding...") else I18n.text("Add all")
-            ui.channelButton(add, label, if (enabled) Theme.CARD_HOVER else Theme.CARD,
-                if (enabled) Theme.TEXT_PRIMARY else Theme.TEXT_SECONDARY) {
+            ui.channelButton(add, label, if (enabled) Theme.ACCENT else Theme.ACCENT.copy(a = 0.45f),
+                Theme.TEXT_PRIMARY) {
                 if (enabled) channel.requestBatch()
             }
-            ui.tooltip(add, I18n.format("Add up to %d songs to the queue", channel.batchLimit))
+            ui.tooltip(add, if (channel.batchLimit < 0) I18n.text("Add all songs to the queue")
+                else I18n.format("Add up to %d songs to the queue", channel.batchLimit))
         }
         val headerBottom = header.bottom + 6f
         val footer = view.tracks.isNotEmpty() || view.page > 0 || view.hasNext

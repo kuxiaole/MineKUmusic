@@ -77,11 +77,11 @@ public record ServerConfig(String serverId, String channelName, int playerLimit,
         if (currency.isEmpty() || currency.length() > 32 || currency.chars().anyMatch(Character::isISOControl))
             throw new IllegalArgumentException("currency-name must contain 1 to 32 visible characters");
         ServerConfig config = new ServerConfig(p.getProperty("server-id"), p.getProperty("channel-name"),
-                integer(p, "player-queue-limit", 1, 100), integer(p, "queue-limit", 1, 1000),
+                limit(p, "player-queue-limit", 1, 100), limit(p, "queue-limit", 1, 1000),
                 integer(p, "request-cooldown-seconds", 0, 3600), integer(p, "sync-seconds", 1, 10),
                 bool(p, "request-fee-enabled"), amount, currency, bool(p, "economy-bridge-only"), p.getProperty("economy-bridge-secret").strip(),
                 playlist(p.getProperty("idle-playlist")), integer(p, "idle-delay-seconds", 0, 3600), integer(p, "admin-op-level", 1, 4),
-                bool(p, "batch-request-enabled"), bool(p, "batch-request-admin-only"), integer(p, "batch-request-limit", 1, 100));
+                bool(p, "batch-request-enabled"), bool(p, "batch-request-admin-only"), limit(p, "batch-request-limit", 1, 100));
         if (!paidRequests) config = config.withoutPaidRequests();
         if (running != null) {
             List<String> restart = new ArrayList<>();
@@ -149,6 +149,11 @@ public record ServerConfig(String serverId, String channelName, int playerLimit,
     private static int integer(Properties p, String key, int min, int max) {
         int value = Integer.parseInt(p.getProperty(key));
         if (value < min || value > max) throw new IllegalArgumentException("Invalid config: " + key);
+        return value;
+    }
+    private static int limit(Properties p, String key, int min, int max) {
+        int value = Integer.parseInt(p.getProperty(key));
+        if (value != -1 && (value < min || value > max)) throw new IllegalArgumentException("Invalid config: " + key);
         return value;
     }
 }
