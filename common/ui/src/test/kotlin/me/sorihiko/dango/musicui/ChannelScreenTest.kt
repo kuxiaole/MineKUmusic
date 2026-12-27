@@ -90,7 +90,8 @@ class ChannelScreenTest {
         screen = DangoClient.newMusicScreen {}
     }
 
-    private fun welcome(history: Boolean = true, admin: Boolean = false, catalog: Boolean = false, batch: Boolean = false, batchLimit: Int = 10) {
+    private fun welcome(history: Boolean = true, admin: Boolean = false, catalog: Boolean = false, batch: Boolean = false, batchLimit: Int = 10,
+                        sources: List<String> = listOf("netease", "qq")) {
         deliver("welcome") {
             addProperty("channelName", "MineKU Music")
             addProperty("playerId", "me")
@@ -101,7 +102,7 @@ class ChannelScreenTest {
             addProperty("accountSharing", true)
             if (catalog) addProperty("catalog", true)
             if (batch) { addProperty("batchRequest", true); addProperty("batchLimit", batchLimit) }
-            add("sources", MusicProtocol.GSON.toJsonTree(listOf("netease", "qq")))
+            add("sources", MusicProtocol.GSON.toJsonTree(sources))
         }
         ServerMusic.join()
         deliver("result", last("subscribe")) { addProperty("ok", true); addProperty("message", "Joined server music") }
@@ -498,6 +499,19 @@ class ChannelScreenTest {
         click("Stop sharing")
         click("Cancel")
         assertTrue(visible("Stop sharing"))
+    }
+
+    @Test fun kugouSourceIsSelectableAndReportsInvalidSharedLogin() {
+        welcome(sources = listOf("netease", "qq", "kugou"))
+        click("搜索点歌")
+        assertTrue(visible("酷狗"))
+        click("酷狗")
+        assertEquals(me.sorihiko.dango.music.MusicSource.KUGOU, ServerMusic.searchSource)
+        click("音乐账号")
+        login("invalid", source = "kugou")
+        assertTrue(visible("登录已失效"))
+        assertTrue(canvas.labels.any { it.first.contains("酷狗登录已失效") })
+        assertNull(canvas.qrBounds)
     }
 
     @Test fun playingChannelKeepsQueueAndVotingSeparate() {

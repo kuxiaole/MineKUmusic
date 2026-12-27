@@ -47,7 +47,9 @@ class MusicCommandsTest {
         assertEquals(List.of("request", "resume", "remove", "reload"), suggest(
                 new MusicServer.Peer(UUID.randomUUID(), "Synthetic admin", true, true, true, true), Mode.FOLIA, new String[]{"re"}, Snapshot.EMPTY));
         assertEquals(List.of("reload"), suggest(admin, Mode.VELOCITY, new String[]{"help", "rel"}, Snapshot.EMPTY));
-        assertEquals(List.of("netease", "qq"), suggest(listener, Mode.FOLIA, new String[]{"search", ""}, Snapshot.EMPTY));
+        assertEquals(List.of("netease", "qq", "kugou"), suggest(listener, Mode.FOLIA, new String[]{"search", ""}, Snapshot.EMPTY));
+        assertEquals(List.of("kugou"), suggest(listener, Mode.FOLIA, new String[]{"request", "ku"}, Snapshot.EMPTY));
+        assertEquals(List.of("netease", "qq", "kugou", "status", "cancel"), suggest(admin, Mode.FOLIA, new String[]{"login", ""}, Snapshot.EMPTY));
         assertTrue(suggest(listener, Mode.FOLIA, new String[]{"queue", "1", ""}, Snapshot.EMPTY).isEmpty());
     }
     @Test void queueSuggestionsUseOwnEntriesAndActualPageCount() {

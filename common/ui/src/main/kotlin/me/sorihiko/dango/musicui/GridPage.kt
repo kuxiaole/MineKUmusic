@@ -5,6 +5,7 @@ import me.sorihiko.dango.i18n.I18n
 import me.sorihiko.dango.music.CoverCache
 import me.sorihiko.dango.music.MusicScreen
 import me.sorihiko.dango.music.NeteasePlaylist
+import me.sorihiko.dango.music.ServerMusic
 import me.sorihiko.dango.ui.LayoutBounds
 import me.sorihiko.dango.ui.ShapeStyle
 import me.sorihiko.dango.ui.Theme
@@ -22,9 +23,21 @@ internal class GridPage(private val screen: MusicScreen) {
     private var target = 0f
     private var pos = 0f
     private var maxScroll = 0f
+    // 正在等待歌单曲目加载后整单推全服的歌单
+    private var pushingId = -1L
+    private var pushingAt = 0L
 
     fun tick() {
         pos = ui.approach(pos, target, 70f)
+        val id = pushingId
+        if (id != -1L) {
+            if (!Library.loadingTracks(id)) {
+                pushingId = -1L
+                val tracks = Library.tracks(id)
+                if (!tracks.isNullOrEmpty()) ServerMusic.requestBatchTracks(tracks)
+                else if (tracks != null) Library.showTemporaryStatus(I18n.text("No songs from this playlist can be added"), 3_000L)
+            } else if (System.currentTimeMillis() - pushingAt > 20_000L) pushingId = -1L
+        }
     }
 
     fun resetScroll() {
@@ -63,6 +76,8 @@ internal class GridPage(private val screen: MusicScreen) {
         pos = pos.coerceIn(0f, maxScroll)
 
         // 上下多留一点空间给悬停时放大的边框
+        val canPush = (ScreenState.page == Page.RECOMMEND || ScreenState.page == Page.CHARTS) &&
+            ServerMusic.available && ServerMusic.batchRequestAvailable
         val clip = LayoutBounds(area.x - 6f, area.y - 6f, area.width + 12f, area.height + 6f)
         ui.beginClip(clip)
         val firstRow = max(0, (pos / rowH).toInt())
@@ -89,6 +104,31 @@ internal class GridPage(private val screen: MusicScreen) {
                     val lines = ui.wrap2(p.name, cw - 4f, 12f, Theme.FONT_MEDIUM)
                     lines.forEachIndexed { li, line ->
                         ui.text(line, x + 2f, cover.bottom + 8f + li * 15f, 12f, Theme.TEXT_PRIMARY, Theme.FONT_MEDIUM)
+                    }
+                    if (hov && canPush) {
+                        // 悬停：左下角一个整单推全服按钮；点击区域先登记，优先于整张卡片
+                        val loading = pushingId == p.id
+                        val small = LayoutBounds(cover.x + 10f, cover.bottom - 40f, 30f, 30f)
+                        ui.ctx.drawShape(small, ShapeStyle(if (loading) Theme.CARD_HOVER else Theme.CARD, 15f))
+                        ui.icon(if (loading) "…" else "↑", small.x + 15f, small.y + 15f, 12f,
+                            if (loading) Theme.TEXT_TERTIARY else RED)
+                        ui.tooltip(small, I18n.text(if (loading) "Loading..." else "Push to server"))
+                        ui.hits += small.intersect(area) to {
+                            if (pushingId == -1L && !ServerMusic.batchRequesting && !ServerMusic.requestingSong) {
+                                if (!ServerMusic.joined) screen.go(Page.PARTY)
+                                else {
+                                    val ready = Library.tracks(p.id)
+                                    if (ready != null) {
+                                        if (ready.isNotEmpty()) ServerMusic.requestBatchTracks(ready)
+                                        else Library.showTemporaryStatus(I18n.text("No songs from this playlist can be added"), 3_000L)
+                                    } else {
+                                        pushingId = p.id
+                                        pushingAt = System.currentTimeMillis()
+                                        Library.loadTracks(p.id)
+                                    }
+                                }
+                            }
+                        }
                     }
                     val from = ScreenState.page
                     ui.hits += cell.intersect(area) to { screen.openPlaylist(p, from) }

@@ -13,7 +13,7 @@ object PlaylistLinks {
         val lower = raw.lowercase()
         val address = when {
             lower.startsWith("http://") || lower.startsWith("https://") -> raw
-            lower.contains("music.163.com") || lower.contains("y.qq.com") -> "https://$raw"
+            lower.contains("music.163.com") || lower.contains("y.qq.com") || lower.contains("kugou.com") -> "https://$raw"
             else -> return null
         }
         val uri = runCatching { java.net.URI(address) }.getOrNull() ?: return null
@@ -29,6 +29,13 @@ object PlaylistLinks {
             val playlist = Regex("playlist/([0-9]{1,19})").find(all)?.groupValues?.get(1)
                 ?: Regex("(?:^|[?&#])id=([0-9]{1,19})").find(all)?.groupValues?.get(1)
             if (playlist != null) return Ref(MusicSource.QQ, "playlists", playlist)
+        }
+        if (host == "kugou.com" || host.endsWith(".kugou.com")) {
+            val chart = Regex("(?:rankid=|home/[0-9]+-)([0-9]{1,19})").find(all)?.groupValues?.get(1)
+            if (chart != null) return Ref(MusicSource.KUGOU, "charts", chart)
+            val playlist = Regex("special/single/([0-9]{1,19})").find(all)?.groupValues?.get(1)
+                ?: Regex("specialid=([0-9]{1,19})").find(all)?.groupValues?.get(1)
+            if (playlist != null) return Ref(MusicSource.KUGOU, "playlists", playlist)
         }
         return null
     }

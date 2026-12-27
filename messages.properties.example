@@ -3,6 +3,8 @@
 source.netease=网易云音乐
 # QQ 音源的显示名称，用于歌曲详情和账号配置状态。
 source.qq=QQ 音乐
+# 酷狗音源的显示名称，用于歌曲详情和账号配置状态。
+source.kugou=酷狗音乐
 # 音源账号接口无法连接或没有正常响应。
 result.auth-network=<error>音源账号请求失败，请检查服务端网络后重试。</error>
 # 音源账号接口返回的数据无法解析。
@@ -41,9 +43,9 @@ result.login-close=<error>请先关闭当前的全服账号扫码弹窗，再登
 result.login-permission=<error>你没有管理全服音乐账号的权限。</error>
 
 # login 子命令说明：只能由游戏内管理员扫码，不接受玩家上传 Cookie。
-command.login.description=为全服音乐登录网易云或 QQ 音乐，或查看、取消扫码状态。
-# login 参数说明；音源值固定为 netease、qq。
-command.login.arguments=<netease|qq|status [音源]|cancel [音源]>
+command.login.description=为全服音乐登录网易云、QQ 音乐或酷狗音乐，或查看、取消扫码状态。
+# login 参数说明；音源值固定为 netease、qq、kugou。
+command.login.arguments=<netease|qq|kugou|status [音源]|cancel [音源]>
 # 控制台无法显示客户端二维码。
 login.player-only=<error>请由安装 MineKU Music 1.7.0 客户端的管理员在游戏内执行扫码登录。</error>
 # 管理员客户端尚未完成扫码能力握手。
@@ -439,7 +441,7 @@ command.history.description=查看最近播放的 50 首歌，点击重新点歌
 command.diagnose.description=管理员查看队列、交易、账号状态及最近一次音源请求耗时
 
 # search 指令参数的显示文字，不改变指令实际语法。
-command.search.arguments=[netease|qq] <关键词>
+command.search.arguments=[netease|qq|kugou] <关键词>
 # search 指令帮助说明。
 command.search.description=免费搜索歌曲，点击结果中的按钮点歌或翻页
 
@@ -449,7 +451,7 @@ command.searchpage.arguments=<页码>
 command.searchpage.description=查看最近一次搜索的指定页，也可点击搜索结果下方的翻页按钮
 
 # request 指令参数的显示文字，不改变指令实际语法。
-command.request.arguments=[netease|qq] <歌曲ID或MID>
+command.request.arguments=[netease|qq|kugou] <歌曲ID、MID或Hash>
 # request 指令帮助说明。
 command.request.description=先加入频道，再在客户端确认点歌费用；确认后才会扣款入队
 
@@ -553,6 +555,16 @@ result.music-response-is-too-large=<error>音源返回内容过大。</error>
 
 # 业务提示：音乐搜索失败；无占位符。
 result.music-search-failed=<error>音乐搜索失败</error>
+# 业务提示：服务端尚未保存酷狗登录；无占位符。
+result.kugou-login-is-missing-log-in-again=<error>服务端尚未登录酷狗，请管理员执行 /music login kugou 扫码登录。</error>
+# 业务提示：酷狗要求安全验证；无占位符。
+result.kugou-requires-additional-security-verification-please-try-again-later=<error>酷狗要求额外安全验证，请稍后重试。</error>
+# 业务提示：酷狗登录已失效；无占位符。
+result.kugou-login-is-no-longer-valid-please-log-in-again=<error>酷狗登录已失效，请重新登录。</error>
+# 业务提示：酷狗搜索请求被拒绝；无占位符。
+result.kugou-search-rejected=<error>酷狗搜索请求失败，请稍后重试。</error>
+# 业务提示：酷狗歌单读取失败；无占位符。
+result.kugou-playlist-is-unavailable-please-retry=<error>酷狗歌单读取失败，请稍后重试。</error>
 
 # 排行榜或歌单读取失败；无占位符。
 result.music-catalog-failed=<error>排行榜或歌单读取失败，请稍后重试。</error>

@@ -293,4 +293,57 @@ class ServerCatalogTest {
         assertEquals("The queue is full", roomWire.result(listener.id(), "full-1").get("message").getAsString());
         assertTrue(roomWire.errors.isEmpty(), roomWire.errors.toString());
     }
+
+
+    @Test void clientBatchSongsDeduplicatesResolvesAndAnnouncesOnce() throws Exception {
+        Wire wire = new Wire();
+        var server = server(wire, config(1, 10, 4, true, false), provider(true));
+        var player = peer("Requester", false);
+        hello(server, player); join(server, player);
+        JsonObject body = new JsonObject();
+        body.add("tracks", MusicProtocol.GSON.toJsonTree(List.of(
+                new MusicProtocol.SongRef("netease", "701"), new MusicProtocol.SongRef("netease", "702"),
+                new MusicProtocol.SongRef("netease", "701"), new MusicProtocol.SongRef("netease", "601"),
+                new MusicProtocol.SongRef("netease", "703"))));
+        send(server, player, "batchSongs", "songs-1", body);
+        await(() -> wire.result(player.id(), "songs-1") != null);
+        JsonObject result = wire.result(player.id(), "songs-1");
+        assertTrue(result.get("ok").getAsBoolean());
+        assertEquals(3, result.get("added").getAsInt());
+        assertEquals(1, result.get("skipped").getAsInt());
+        assertEquals(1, result.get("failed").getAsInt());
+        await(() -> wire.last(player.id(), "snapshot").get("queueSize").getAsInt() == 2);
+        await(() -> !wire.of(player.id(), "audio").isEmpty());
+        assertEquals(701, wire.last(player.id(), "audio").getAsJsonObject("current").getAsJsonObject("track").get("id").getAsLong());
+        assertEquals(1, wire.announcements.size());
+        assertTrue(wire.errors.isEmpty(), wire.errors.toString());
+    }
+
+    @Test void clientBatchSongsRequiresAnJoinedChannelAndHonorsAdminOnly() throws Exception {
+        Wire wire = new Wire();
+        var server = server(wire, config(1, 10, 3, true, false), provider(true));
+        var player = peer("Requester", false);
+        hello(server, player);
+        await(() -> !wire.of(player.id(), "welcome").isEmpty());
+        JsonObject body = new JsonObject();
+        body.add("tracks", MusicProtocol.GSON.toJsonTree(List.of(new MusicProtocol.SongRef("netease", "701"))));
+        send(server, player, "batchSongs", "unjoined-1", body);
+        await(() -> wire.result(player.id(), "unjoined-1") != null);
+        assertFalse(wire.result(player.id(), "unjoined-1").get("ok").getAsBoolean());
+        assertEquals("Join the channel before requesting a song", wire.result(player.id(), "unjoined-1").get("message").getAsString());
+
+        Path adminDir = Files.createDirectories(directory.resolve("client-admin-only"));
+        Wire adminWire = new Wire();
+        var adminServer = new MusicServer(adminDir, config(1, 10, 3, true, true), provider(true), adminWire);
+        instances.add(adminServer);
+        var plain = peer("Plain", false);
+        hello(adminServer, plain); join(adminServer, plain);
+        send(adminServer, plain, "batchSongs", "denied-1", body);
+        await(() -> adminWire.result(plain.id(), "denied-1") != null);
+        assertFalse(adminWire.result(plain.id(), "denied-1").get("ok").getAsBoolean());
+        assertEquals("Only administrators can add a whole playlist to the queue",
+                adminWire.result(plain.id(), "denied-1").get("message").getAsString());
+        assertTrue(wire.errors.isEmpty(), wire.errors.toString());
+        assertTrue(adminWire.errors.isEmpty(), adminWire.errors.toString());
+    }
 }

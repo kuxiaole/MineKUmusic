@@ -237,7 +237,7 @@ class ServerMusicTest {
         assertEquals(MusicSource.NETEASE, ServerMusic.searchSource)
         MusicSources.selected = MusicSource.NETEASE
     }
-    @Test fun qqRequestUsesNativeMidWhileKugouRemainsPersonalOnly() {
+    @Test fun qqRequestUsesNativeMidAndSourcesNotOfferedByServerRemainPersonalOnly() {
         welcome(); multiSourceWelcome(); join(); sent.clear()
         val qq = NeteaseTrack(-123, "Synthetic QQ", listOf("Fixture"), 180000, "", MusicSource.QQ, "001FixtureMID")
         val kugou = NeteaseTrack(-456, "Synthetic Kugou", listOf("Fixture"), 180000, "", MusicSource.KUGOU, "SyntheticHash")
@@ -779,6 +779,49 @@ class ServerMusicTest {
             sent.clear(); ServerMusic.ensureCatalog("charts"); ServerMusic.refreshCatalog("charts"); ServerMusic.openPlaylist("charts", "101")
             ServerMusic.requestBatch(); assertTrue(sent.isEmpty())
             assertEquals(0, ServerMusic.batchLimit)
+        } finally {
+            me.sorihiko.dango.i18n.I18n.language = previous
+        }
+    }
+
+    @Test fun pushedPlaylistsSendSupportedReferencesIncludingKugou() {
+        val previous = me.sorihiko.dango.i18n.I18n.language
+        me.sorihiko.dango.i18n.I18n.language = me.sorihiko.dango.i18n.I18n.ENGLISH
+        try {
+            welcome(catalog = true, batch = true, batchLimit = 3); join()
+            deliver("welcome", JsonObject().apply {
+                addProperty("epoch", "first"); addProperty("canRequest", true)
+                addProperty("catalog", true); addProperty("batchRequest", true); addProperty("batchLimit", 3)
+                add("sources", com.google.gson.JsonArray().apply {
+                    add(com.google.gson.JsonPrimitive("netease")); add(com.google.gson.JsonPrimitive("qq")); add(com.google.gson.JsonPrimitive("kugou"))
+                })
+            })
+            val kugou = NeteaseTrack(-1, "Kugou", listOf("A"), 180000, "", MusicSource.KUGOU, "b3a52a7a958bf0aed0ebfba2e9a818b7")
+            val netease = NeteaseTrack(101, "One", listOf("A"), 180000, "", MusicSource.NETEASE, "101")
+            val duplicate = NeteaseTrack(102, "Dup", listOf("A"), 180000, "", MusicSource.NETEASE, "101")
+            val cloud = NeteaseTrack(103, "Cloud", listOf("A"), 180000, "", MusicSource.NETEASE, "103").apply { this.cloud = true }
+            assertTrue(ServerMusic.canRequestTrack(kugou))
+            sent.clear()
+            assertTrue(ServerMusic.requestBatchTracks(listOf(kugou, netease, duplicate, cloud)))
+            val batch = sent.single()
+            assertEquals("batchSongs", batch.get("type").asString)
+            val tracks = batch.getAsJsonObject("body").getAsJsonArray("tracks")
+            assertEquals(2, tracks.size())
+            assertEquals("kugou", tracks[0].getAsJsonObject().get("source").asString)
+            assertEquals("B3A52A7A958BF0AED0EBFBA2E9A818B7", tracks[0].getAsJsonObject().get("nativeId").asString)
+            assertEquals("netease", tracks[1].getAsJsonObject().get("source").asString)
+            assertTrue(ServerMusic.batchRequesting)
+            deliver("result", JsonObject().apply {
+                addProperty("ok", true); addProperty("message", "Playlist songs added to the queue")
+                addProperty("added", 2); addProperty("skipped", 0); addProperty("failed", 0)
+            }, batch.get("requestId").asString)
+            assertFalse(ServerMusic.batchRequesting)
+            assertEquals("Added 2 songs to the queue", ServerMusic.requestFeedback)
+
+            sent.clear()
+            assertFalse(ServerMusic.requestBatchTracks(listOf(cloud)))
+            assertEquals("No songs from this playlist can be added", ServerMusic.requestFeedback)
+            assertTrue(sent.isEmpty())
         } finally {
             me.sorihiko.dango.i18n.I18n.language = previous
         }

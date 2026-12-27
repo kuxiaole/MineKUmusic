@@ -93,15 +93,15 @@ public final class MusicCommands {
             candidates = COMMANDS.stream().map(Definition::name).filter(c -> allowed(peer, c, mode)).toList();
         } else if (!allowed(peer, name(args), mode)) return List.of();
         else if (args.length == 3 && name(args).equals("payment")) candidates = List.of("paid", "cancel");
-        else if (args.length == 3 && name(args).equals("login") && Set.of("status", "cancel").contains(args[1])) candidates = List.of("netease", "qq");
+        else if (args.length == 3 && name(args).equals("login") && Set.of("status", "cancel").contains(args[1])) candidates = List.of("netease", "qq", "kugou");
         else if (args.length == 2) candidates = switch (name(args)) {
             case "queue" -> IntStream.rangeClosed(1, Math.max(1, (state.queue.size() + PAGE_SIZE - 1) / PAGE_SIZE)).mapToObj(Integer::toString).toList();
             case "history" -> IntStream.rangeClosed(1, MusicChat.historyPages(state.historySize)).mapToObj(Integer::toString).toList();
             case "withdraw" -> state.queue.stream().filter(e -> e.requesterId.equals(peer.id().toString())).map(QueueItem::entryId).toList();
             case "remove" -> state.queue.stream().map(QueueItem::entryId).toList();
             case "vote" -> state.instance.isEmpty() ? List.of() : List.of(state.instance);
-            case "login" -> List.of("netease", "qq", "status", "cancel");
-            case "search", "request" -> List.of("netease", "qq");
+            case "login" -> List.of("netease", "qq", "kugou", "status", "cancel");
+            case "search", "request" -> List.of("netease", "qq", "kugou");
             default -> List.of();
         };
         else return List.of();

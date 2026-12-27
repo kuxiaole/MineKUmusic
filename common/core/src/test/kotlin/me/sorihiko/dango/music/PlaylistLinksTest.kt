@@ -19,6 +19,12 @@ class PlaylistLinksTest {
             PlaylistLinks.parse("  123  ", MusicSource.NETEASE))
         assertEquals(PlaylistLinks.Ref(MusicSource.QQ, "charts", "26"),
             PlaylistLinks.parse("26", MusicSource.QQ, "charts"))
+        assertEquals(PlaylistLinks.Ref(MusicSource.KUGOU, "charts", "8888"),
+            PlaylistLinks.parse("https://www.kugou.com/yy/rank/home/1-8888.html?from=rank", MusicSource.NETEASE))
+        assertEquals(PlaylistLinks.Ref(MusicSource.KUGOU, "playlists", "9856614"),
+            PlaylistLinks.parse("https://www.kugou.com/yy/special/single/9856614.html", MusicSource.QQ))
+        assertEquals(PlaylistLinks.Ref(MusicSource.KUGOU, "playlists", "123456"),
+            PlaylistLinks.parse("m.kugou.com/plist/list/123456?specialid=123456", MusicSource.NETEASE))
     }
 
     @Test fun rejectsPlainQueriesAndUnrelatedLinks() {

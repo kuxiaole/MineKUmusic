@@ -4,8 +4,9 @@
 # 修改常用设置后，管理员执行 /minekumusic reload 即可生效，也可完整重启服务器。
 # server-id、economy-bridge-only、economy-bridge-secret 变更必须完整重启；/minekumusic help reload 可查看说明。
 # 插件启动时会补齐缺少的选项和中文说明，保留已有配置值。
-# 全服音源账号分别放在本目录的 netease-cookie.json（网易云）和 qq-cookie.json（QQ 音乐）。
-# 两个文件都使用浏览器导出的 JSON 数组，也可由管理员在游戏内执行 /music login netease 或 /music login qq 扫码保存。
+# 全服音源账号分别放在本目录的 netease-cookie.json（网易云）、qq-cookie.json（QQ 音乐）和 kugou-account.json（酷狗）。
+# 网易云和 QQ 文件使用浏览器导出的 JSON 数组，也可由管理员在游戏内执行 /music login netease 或 /music login qq 扫码保存。
+# 酷狗账号只能由管理员执行 /music login kugou 扫码生成，同时会生成稳定的设备文件 kugou-device.txt，请不要手动修改。
 # 旧 cookie.json 只会在 netease-cookie.json 不存在时复制迁移，原文件保留；不会迁移到 QQ 账号。
 # 群组服只在 Velocity 配置音源账号；economy-bridge-only=true 的 Paper / Folia 后端不创建账号文件。
 # 保存账号文件后，下一次搜索或解析读取新账号；/music reload 会取消尚未完成的扫码登录。
@@ -38,7 +39,7 @@ sync-seconds=2
 
 # 【排行榜与歌单】
 # 是否允许玩家把整个排行榜或歌单加入队列，默认 true。
-# 客户端仍可浏览排行榜和歌单并逐首点歌；此项只控制“整单加入队列”。
+# 客户端仍可浏览排行榜和歌单并逐首点歌；此项只控制“整单加入队列”以及客户端推荐/排行榜/歌单页的“推全服”。
 # 整单添加不占用“每位玩家待播数”名额，但仍受每次数量上限、全服队列上限、重复歌曲过滤和点歌冷却限制。
 # 开启点歌收费时不支持整单添加（界面不显示该按钮）。
 batch-request-enabled=true
@@ -50,8 +51,8 @@ batch-request-admin-only=false
 batch-request-limit=10
 
 # 【空闲自动播放】
-# 留空关闭。有听众且没有玩家点歌时按顺序循环，最多 100 首。示例：netease:123456,qq:003abcDEF
-# 网易云使用歌曲数字 ID，QQ 音乐使用歌曲 MID。自动播放免费，玩家点歌成功后立即让位。
+# 留空关闭。有听众且没有玩家点歌时按顺序循环，最多 100 首。示例：netease:123456,qq:003abcDEF,kugou:0123456789ABCDEF0123456789ABCDEF
+# 网易云使用歌曲数字 ID，QQ 音乐使用歌曲 MID，酷狗使用 32 位歌曲 Hash（不区分大小写）。自动播放免费，玩家点歌成功后立即让位。
 idle-playlist=
 
 # 频道空闲多少秒后开始自动播放，范围 0～3600，默认 30。歌单内连续播放无需重新等待。

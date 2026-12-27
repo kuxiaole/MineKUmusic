@@ -1,6 +1,7 @@
 package me.sorihiko.dango.musicui
 
 import me.sorihiko.dango.i18n.I18n
+import me.sorihiko.dango.music.MusicSource
 import me.sorihiko.dango.music.ServerMusic
 import me.sorihiko.dango.music.ServerMusic.SharedAccount
 import me.sorihiko.dango.ui.LayoutBounds
@@ -9,8 +10,17 @@ import me.sorihiko.dango.ui.Theme
 import me.sorihiko.dango.utils.Color
 import kotlin.math.min
 
-internal fun accountColor(source: String) = if (source == "qq") Color.fromRGB(0x62e6b6) else Color.fromRGB(0xff8492)
-internal fun accountName(source: String) = I18n.text(if (source == "qq") "QQ Music" else "NetEase Cloud Music")
+internal fun accountColor(source: String) = when (source) {
+    "qq" -> Color.fromRGB(0x62e6b6)
+    "kugou" -> Color.fromRGB(0x4aa8ff)
+    else -> Color.fromRGB(0xff8492)
+}
+internal fun accountName(source: String) = I18n.text(when (source) {
+    "qq" -> "QQ Music"
+    "kugou" -> "Kugou Music"
+    else -> "NetEase Cloud Music"
+})
+internal fun sourceLabel(source: String) = I18n.text(MusicSource.values().firstOrNull { it.key == source }?.label ?: "NetEase")
 
 internal class ChannelAccounts(private val ui: Ui) {
     private var pending: SharedAccount? = null
@@ -62,7 +72,7 @@ internal class ChannelAccounts(private val ui: Ui) {
         val size = if (dense) 16f else 18f
         val titleSpace = inner.width - if (showRecord) r else 0f
         val name = accountName(a.source)
-        val title = if (ui.width(name, size, Theme.FONT_DISPLAY) <= titleSpace) name else I18n.text(if (a.source == "qq") "QQ Music" else "NetEase")
+        val title = if (ui.width(name, size, Theme.FONT_DISPLAY) <= titleSpace) name else sourceLabel(a.source)
         ui.text(title, inner.x, inner.y + 4f, size, Theme.TEXT_PRIMARY, Theme.FONT_DISPLAY)
         val state = I18n.text(when (a.state) {
             "valid" -> "Available"

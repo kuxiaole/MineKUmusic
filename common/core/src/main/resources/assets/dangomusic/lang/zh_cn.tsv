@@ -735,3 +735,6 @@ Music catalog is unavailable	当前服务端未提供排行榜和歌单。
 Playlist not found	没有找到这个歌单或排行榜。
 Invalid playlist	歌单或排行榜参数不合法。
 Invalid playlist page	歌单或排行榜页码不合法。
+Push to server	推全服
+Push up to %d songs to the server queue	最多推送 %d 首歌到全服队列
+Kugou Music	酷狗音乐

@@ -14,6 +14,7 @@ import kotlin.math.abs
 
 /** Network adapters and UI call this on the client thread. */
 object ServerMusic {
+    private const val MAX_BATCH_REFERENCES = 100
     fun interface Transport { fun send(frame: ByteArray): Boolean }
     private var transport: Transport? = null
     private val assembler = MusicProtocol.Assembler()
@@ -154,7 +155,7 @@ object ServerMusic {
         resetCatalog(); resetPlaylist(); batchRequesting = false; batchRequest = ""
         pending.entries.removeAll { (key, operation) ->
             key != paymentRequest && when (operation.first) {
-                "queue", "history", "search", "ping", "hello", "catalog", "playlist", "batchRequest" -> true
+                "queue", "history", "search", "ping", "hello", "catalog", "playlist", "batchRequest", "batchSongs" -> true
                 else -> false
             }
         }
@@ -238,7 +239,7 @@ object ServerMusic {
                         if (batchRequesting) requestingSong = false
                         batchRequesting = false; batchRequest = ""
                     }
-                    sources = body.getAsJsonArray("sources")?.mapNotNull { item -> MusicSource.values().firstOrNull { it.key == item.asString && it != MusicSource.KUGOU } }
+                    sources = body.getAsJsonArray("sources")?.mapNotNull { item -> MusicSource.values().firstOrNull { it.key == item.asString } }
                         ?.takeIf { it.isNotEmpty() } ?: listOf(MusicSource.NETEASE)
                     searchSource = sources.firstOrNull { it.key == settings.getProperty("source.$serverId", "netease") } ?: sources.first()
                     remoteConfirmation = MusicProtocol.bool(body, "requestConfirmation", false)
@@ -260,7 +261,7 @@ object ServerMusic {
                     val source = MusicProtocol.string(body, "source", "")
                     val state = MusicProtocol.string(body, "state", "")
                     val image = MusicProtocol.string(body, "image", "")
-                    if (id.isNotEmpty() && id !in dismissedLogins && source in listOf("netease", "qq") && image.length <= 512 * 1024)
+                    if (id.isNotEmpty() && id !in dismissedLogins && source in listOf("netease", "qq", "kugou") && image.length <= 512 * 1024)
                         serverLogin = ServerLogin(id, source, state, image,
                             System.nanoTime() + MusicProtocol.number(body, "expiresInMs", 0).coerceIn(0, 180000) * 1_000_000L, MusicProtocol.bool(body, "shared", false))
                 }
@@ -403,7 +404,7 @@ object ServerMusic {
                     if (action == "search" && rid == searchRequest) searching = false
                     if (action == "catalog" && rid == catalogRequest) catalogLoading = false
                     if (action == "playlist" && rid == playlistRequest) playlistLoading = false
-                    if (action == "batchRequest" && rid == batchRequest) {
+                    if ((action == "batchRequest" || action == "batchSongs") && rid == batchRequest) {
                         batchRequesting = false
                         requestingSong = false
                         val added = MusicProtocol.number(body, "added", 0).toInt().coerceAtLeast(0)
@@ -477,7 +478,7 @@ object ServerMusic {
         val expired = pending.filter { (id, operation) -> id != paymentRequest && now - operation.second > 60_000_000_000L }.keys
         if (expired.isNotEmpty()) {
             if (paymentRequest.isEmpty() && expired.any { pending[it]?.first in listOf("quoteRequest", "confirmRequest", "request") }) requestingSong = false
-            if (expired.any { pending[it]?.first == "batchRequest" }) { requestingSong = false; batchRequesting = false; batchRequest = "" }
+            if (expired.any { pending[it]?.first in listOf("batchRequest", "batchSongs") }) { requestingSong = false; batchRequesting = false; batchRequest = "" }
             if (searchRequest in expired) searching = false
             if (catalogRequest in expired) catalogLoading = false
             if (playlistRequest in expired) playlistLoading = false
@@ -643,16 +644,39 @@ object ServerMusic {
     }
     fun requestBatch() {
         val view = playlistView ?: return
-        if (!joined) { status = "Join the channel before requesting a song"; return }
-        if (!canRequest) { status = "You do not have permission to request songs"; return }
-        if (!batchRequestAvailable) { status = "Playlist batch requests are disabled"; return }
-        if (requestingSong || batchRequesting || pendingRequest != null) { status = "A song request is already being processed"; return }
-        if (transport == null) { status = "Wait until you have connected to a backend server before requesting a song"; return }
-        pendingPersonal = null; requestingSong = true; batchRequesting = true
-        status = "Adding songs to the queue..."; requestFeedback = status; requestFeedbackUntil = System.nanoTime() + 15_000_000_000L
-        batchRequest = send("batchRequest", JsonObject().apply {
+        if (!batchReady()) return
+        beginBatch("batchRequest", JsonObject().apply {
             addProperty("source", view.source); addProperty("kind", view.kind); addProperty("id", view.id)
         })
+    }
+    /** Pushes songs from the player's own playlists, recommendations or charts to the server queue. */
+    fun requestBatchTracks(tracks: List<NeteaseTrack>): Boolean {
+        if (!batchReady()) return false
+        val limit = maxOf(batchLimit * 2, 20).coerceAtMost(MAX_BATCH_REFERENCES)
+        val refs = tracks.asSequence()
+            .filter { canRequestTrack(it) && !it.cloud && it.nativeId.isNotBlank() }
+            .map { MusicProtocol.SongRef(it.source.key, it.nativeId) }
+            .distinct().take(limit).toList()
+        if (refs.isEmpty()) return batchRejected("No songs from this playlist can be added")
+        beginBatch("batchSongs", JsonObject().apply { add("tracks", MusicProtocol.GSON.toJsonTree(refs)) })
+        return batchRequest.isNotEmpty()
+    }
+    private fun batchReady(): Boolean {
+        if (!joined) return batchRejected("Join the channel before requesting a song")
+        if (!canRequest) return batchRejected("You do not have permission to request songs")
+        if (!batchRequestAvailable) return batchRejected("Playlist batch requests are disabled")
+        if (requestingSong || batchRequesting || pendingRequest != null) return batchRejected("A song request is already being processed")
+        if (transport == null) return batchRejected("Wait until you have connected to a backend server before requesting a song")
+        return true
+    }
+    private fun batchRejected(message: String): Boolean {
+        status = message; requestFeedback = message; requestFeedbackUntil = System.nanoTime() + 15_000_000_000L
+        return false
+    }
+    private fun beginBatch(type: String, body: JsonObject) {
+        pendingPersonal = null; requestingSong = true; batchRequesting = true
+        status = "Adding songs to the queue..."; requestFeedback = status; requestFeedbackUntil = System.nanoTime() + 15_000_000_000L
+        batchRequest = send(type, body)
         if (batchRequest.isEmpty()) { requestingSong = false; batchRequesting = false; status = "Server music is not available" }
     }
     private fun batchFeedback(added: Int, skipped: Int, failed: Int): String {
@@ -662,7 +686,7 @@ object ServerMusic {
         if (failed > 0) parts += I18n.format("Failed to add %d songs", failed)
         return parts.ifEmpty { listOf(I18n.text("No songs from this playlist can be added")) }.joinToString(" · ")
     }
-    fun canRequestTrack(track: NeteaseTrack) = track.source != MusicSource.KUGOU && track.source in sources
+    fun canRequestTrack(track: NeteaseTrack) = track.source in sources
     fun requestSong(track: NeteaseTrack) {
         if (!canRequestTrack(track)) { status = "This source is not supported by the server channel"; return }
         requestSong(MusicProtocol.SongRef(track.source.key, track.nativeId), track.name)

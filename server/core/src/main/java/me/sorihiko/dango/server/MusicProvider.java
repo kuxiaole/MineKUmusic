@@ -16,6 +16,8 @@ public interface MusicProvider extends AutoCloseable {
     default List<String> sources() { return List.of("netease"); }
     /** Whether catalog and playlist browsing is available for this source. */
     default boolean supportsCatalog(String source) { return false; }
+    /** Fingerprint of credentials not managed by ServerAccounts (Kugou), used for audio cache invalidation. */
+    default String accountGeneration(String source) { return ""; }
     default Search search(String query, int page) throws Exception { return search(query, page, MusicProtocol.PAGE_SIZE); }
     Search search(String query, int page, int pageSize) throws Exception;
     Audio resolve(long id) throws Exception;

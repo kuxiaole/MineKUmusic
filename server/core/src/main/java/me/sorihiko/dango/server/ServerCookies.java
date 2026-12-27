@@ -11,7 +11,7 @@ import java.util.*;
 final class ServerCookies {
     private ServerCookies() {}
     static Path path(Path directory, String source) {
-        if (!Set.of("netease", "qq").contains(source)) throw new IllegalArgumentException("Unsupported music source or song ID");
+        if (!Set.of("netease", "qq", "kugou").contains(source)) throw new IllegalArgumentException("Unsupported music source or song ID");
         return directory.resolve(source + "-cookie.json");
     }
     static void migrate(Path directory) throws IOException {

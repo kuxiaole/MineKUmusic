@@ -7,14 +7,21 @@ import java.util.List;
 
 public final class ChannelMusicProvider implements MusicProvider {
     private final NeteaseProvider netease;
+    private final KugouProvider kugou;
     private final Path directory;
-    public ChannelMusicProvider(Path directory) { this.directory = directory; netease = new NeteaseProvider(directory); }
-    @Override public List<String> sources() { return List.of("netease", "qq"); }
-    @Override public boolean supportsCatalog(String source) { return "netease".equals(source) || "qq".equals(source); }
+    public ChannelMusicProvider(Path directory) {
+        this.directory = directory; netease = new NeteaseProvider(directory); kugou = new KugouProvider(directory);
+    }
+    @Override public List<String> sources() { return List.of("netease", "qq", "kugou"); }
+    @Override public boolean supportsCatalog(String source) { return "netease".equals(source) || "qq".equals(source) || "kugou".equals(source); }
+    @Override public String accountGeneration(String source) {
+        return KugouProvider.SOURCE.equals(source) ? KugouAccount.generation(directory) : "";
+    }
     @Override public Search search(String query, int page, int size) throws Exception { return netease.search(query, page, size); }
     @Override public Audio resolve(long id) throws Exception { return netease.resolve(id); }
     @Override public Catalog catalog(String source, String kind, int page) throws Exception {
         if ("netease".equals(source)) return netease.catalog(source, kind, page);
+        if ("kugou".equals(source)) return kugou.catalog(source, kind, page);
         requireQq(source);
         QqApi.CatalogResult found = new QqApi(qqAccount(directory)).catalog(kind, page, 20);
         if (found == null || found.getItems() == null || found.getItems().size() > 200)
@@ -26,6 +33,7 @@ public final class ChannelMusicProvider implements MusicProvider {
     }
     @Override public PlaylistPage playlist(String source, String kind, String id, int page, int pageSize) throws Exception {
         if ("netease".equals(source)) return netease.playlist(source, kind, id, page, pageSize);
+        if ("kugou".equals(source)) return kugou.playlist(source, kind, id, page, pageSize);
         requireQq(source);
         QqApi.PlaylistDetail found = new QqApi(qqAccount(directory)).playlist(kind, playlistId(id), page, pageSize);
         if (found == null || found.getTracks() == null) throw new IllegalStateException("Music catalog failed");
@@ -34,6 +42,7 @@ public final class ChannelMusicProvider implements MusicProvider {
     }
     @Override public List<Track> playlistTracks(String source, String kind, String id, int limit) throws Exception {
         if ("netease".equals(source)) return netease.playlistTracks(source, kind, id, limit);
+        if ("kugou".equals(source)) return kugou.playlistTracks(source, kind, id, limit);
         requireQq(source);
         List<NeteaseTrack> found = new QqApi(qqAccount(directory)).playlistTracks(kind, playlistId(id), limit);
         if (found == null) throw new IllegalStateException("Music catalog failed");
@@ -46,12 +55,14 @@ public final class ChannelMusicProvider implements MusicProvider {
     private static boolean playable(NeteaseTrack song) { return song.getDurationMs() > 0 && song.getName() != null && !song.getName().isBlank(); }
     @Override public Search search(String source, String query, int page, int size) throws Exception {
         if ("netease".equals(source)) return netease.search(query, page, size);
+        if ("kugou".equals(source)) return kugou.search(source, query, page, size);
         requireQq(source);
         QqApi.Search found = new QqApi(qqAccount(directory)).search(query, page, size);
         return new Search(found.getTracks().stream().map(ChannelMusicProvider::track).toList(), found.getHasNext());
     }
     @Override public Audio resolve(SongRef song) throws Exception {
         if (song.source.equals("netease")) return netease.resolve(Long.parseLong(song.nativeId));
+        if (KugouProvider.SOURCE.equals(song.source)) return kugou.resolve(song);
         requireQq(song.source);
         QqApi api = new QqApi(qqAccount(directory));
         NeteaseTrack details = api.detail(song.nativeId);

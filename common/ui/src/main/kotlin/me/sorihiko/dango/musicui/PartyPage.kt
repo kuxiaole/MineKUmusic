@@ -287,7 +287,7 @@ internal class PartyPage(private val screen: MusicScreen) {
         val shownTitle = ui.trim(title, textW, 13f, Theme.FONT_SEMIBOLD)
         ui.text(shownTitle, textX, header.y + 5f, 13f, Theme.TEXT_PRIMARY, Theme.FONT_SEMIBOLD)
         if (shownTitle != title) ui.tooltip(LayoutBounds(textX, header.y, textW, 22f), title)
-        val source = I18n.text(if (view.source == "qq") "QQ Music" else "NetEase")
+        val source = sourceLabel(view.source)
         val count = if (view.trackCount > 0) view.trackCount else view.tracks.size
         val sub = source + " · " + I18n.format("%d songs", count)
         ui.text(ui.trim(sub, textW, 11f), textX, header.y + 27f, 11f, Theme.TEXT_SECONDARY)
@@ -368,7 +368,7 @@ internal class PartyPage(private val screen: MusicScreen) {
         val image = LayoutBounds(row.x + 5f, row.y + 5f, size, size)
         val art = CoverCache.trackRounded(channel.toTrack(track), 0.14f)
         if (art != null) ui.ctx.drawImage(image, art) else ui.channelArtwork(image, disc = true)
-        val source = I18n.text(if (track.ref().source == "qq") "QQ Music" else "NetEase")
+        val source = sourceLabel(track.ref().source)
         val detail = listOf(source, by, track.artists.joinToString(" / ")).filter { it.isNotEmpty() }.joinToString(" · ")
         val right = row.right - 48f
         val duration = fmtTime(track.durationMs)

@@ -117,7 +117,7 @@ public record ServerConfig(String serverId, String channelName, int playerLimit,
                 if (!song.key().equals(entry.strip())) throw new IllegalArgumentException();
                 result.add(song);
             } catch (IllegalArgumentException invalid) {
-                throw new IllegalArgumentException("idle-playlist 第 " + (result.size() + 1) + " 项应为 netease:歌曲ID 或 qq:歌曲MID");
+                throw new IllegalArgumentException("idle-playlist 第 " + (result.size() + 1) + " 项应为 netease:歌曲ID、qq:歌曲MID 或 kugou:歌曲Hash");
             }
         }
         return result;
