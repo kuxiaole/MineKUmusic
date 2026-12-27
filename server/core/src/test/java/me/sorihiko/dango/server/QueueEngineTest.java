@@ -34,6 +34,33 @@ class QueueEngineTest {
         legacy.remove("history"); legacy.remove("historySize"); legacy.remove("startedAt");
         e.restore(legacy); assertTrue(e.history().isEmpty());
     }
+    @Test void minusOneLimitsAllowUnlimitedPendingSongsAndBatches() {
+        QueueEngine e = new QueueEngine(clock::get, -1, -1, 0); e.subscribe("a");
+        for (int i = 1; i <= 1005; i++) assertNotNull(e.add("a", "A", song(i)));
+        assertEquals(1005, e.queue().size());
+        assertEquals(Integer.MAX_VALUE - 1005, e.queueRoom());
+        e.validateBatchRequest("a");
+        var added = e.addBatch("a", "A", List.of(song(2000), song(2001)), Integer.MAX_VALUE - 1005);
+        assertEquals(2, added.size());
+        assertEquals(1007, e.queue().size());
+        e.restore(e.save());
+        assertEquals(1007, e.queue().size());
+    }
+    @Test void clearHistoryKeepsCurrentAndPendingSongs() {
+        QueueEngine e = engine(3, 0); e.subscribe("a");
+        e.add("a", "A", song(1)); e.selectNext(); e.ready();
+        e.add("a", "A", song(2));
+        e.skip();
+        assertEquals(1, e.history().size());
+        long revision = e.revision(), historyRevision = e.historyRevision();
+        assertEquals(1, e.clearHistory());
+        assertTrue(e.history().isEmpty());
+        assertTrue(e.revision() > revision);
+        assertTrue(e.historyRevision() > historyRevision);
+        assertEquals(1, e.queue().size());
+        assertTrue(e.save().getAsJsonArray("history").isEmpty());
+        assertEquals(0, e.clearHistory());
+    }
     @Test void historyIsBoundedNewestFirstAndValidatedBeforeRestore() {
         QueueEngine e = engine(3, 0); e.subscribe("a");
         for (int i = 1; i <= 53; i++) { e.add("a", "A", song(i)); e.selectNext(); e.ready(); e.skip(); }

@@ -32,6 +32,14 @@ class MusicCommandsTest {
         assertFalse(allowed(listener, "open", Mode.BRIDGE));
     }
 
+    @Test void fabricModeIsAChannelHostWithoutEconomyReconciliation() {
+        assertTrue(known("reload", Mode.FABRIC)); assertTrue(known("login", Mode.FABRIC)); assertTrue(known("diagnose", Mode.FABRIC));
+        assertFalse(known("payment", Mode.FABRIC)); assertFalse(allowed(admin, "payment", Mode.FABRIC));
+        assertTrue(allowed(admin, "reload", Mode.FABRIC)); assertTrue(allowed(listener, "queue", Mode.FABRIC));
+        assertFalse(allowed(listener, "reload", Mode.FABRIC));
+        assertTrue(suggest(admin, Mode.FABRIC, new String[]{"pay"}, Snapshot.EMPTY).isEmpty());
+    }
+
     @Test void completionUsesPermissionsPrefixesAndArgumentPosition() {
         assertEquals(List.of("join"), suggest(listener, Mode.FOLIA, new String[]{"jo"}, Snapshot.EMPTY));
         assertEquals(List.of("join"), suggest(listener, Mode.VELOCITY, new String[]{"help", "jo"}, Snapshot.EMPTY));
@@ -39,8 +47,14 @@ class MusicCommandsTest {
         assertEquals(List.of("request", "resume", "remove", "reload"), suggest(
                 new MusicServer.Peer(UUID.randomUUID(), "Synthetic admin", true, true, true, true), Mode.FOLIA, new String[]{"re"}, Snapshot.EMPTY));
         assertEquals(List.of("reload"), suggest(admin, Mode.VELOCITY, new String[]{"help", "rel"}, Snapshot.EMPTY));
-        assertEquals(List.of("netease", "qq"), suggest(listener, Mode.FOLIA, new String[]{"search", ""}, Snapshot.EMPTY));
+        assertEquals(List.of("netease", "qq", "kugou"), suggest(listener, Mode.FOLIA, new String[]{"search", ""}, Snapshot.EMPTY));
+        assertEquals(List.of("kugou"), suggest(listener, Mode.FOLIA, new String[]{"request", "ku"}, Snapshot.EMPTY));
+        assertEquals(List.of("netease", "qq", "kugou", "status", "cancel"), suggest(admin, Mode.FOLIA, new String[]{"login", ""}, Snapshot.EMPTY));
         assertTrue(suggest(listener, Mode.FOLIA, new String[]{"queue", "1", ""}, Snapshot.EMPTY).isEmpty());
+        assertEquals(List.of("clearhistory"), suggest(admin, Mode.FOLIA, new String[]{"clearh"}, Snapshot.EMPTY));
+        assertFalse(allowed(listener, "clearhistory", Mode.FOLIA));
+        assertTrue(allowed(admin, "clearhistory", Mode.FOLIA));
+        assertFalse(known("clearhistory", Mode.BRIDGE));
     }
     @Test void queueSuggestionsUseOwnEntriesAndActualPageCount() {
         List<QueueItem> items = IntStream.range(0, 41).mapToObj(i -> new QueueItem("synthetic-entry-" + i,

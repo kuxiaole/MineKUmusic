@@ -4,8 +4,9 @@
 # 修改常用设置后，管理员执行 /minekumusic reload 即可生效，也可完整重启服务器。
 # server-id、economy-bridge-only、economy-bridge-secret 变更必须完整重启；/minekumusic help reload 可查看说明。
 # 插件启动时会补齐缺少的选项和中文说明，保留已有配置值。
-# 全服音源账号分别放在本目录的 netease-cookie.json（网易云）和 qq-cookie.json（QQ 音乐）。
-# 两个文件都使用浏览器导出的 JSON 数组，也可由管理员在游戏内执行 /music login netease 或 /music login qq 扫码保存。
+# 全服音源账号分别放在本目录的 netease-cookie.json（网易云）、qq-cookie.json（QQ 音乐）和 kugou-account.json（酷狗）。
+# 网易云和 QQ 文件使用浏览器导出的 JSON 数组，也可由管理员在游戏内执行 /music login netease 或 /music login qq 扫码保存。
+# 酷狗账号可由管理员执行 /music login kugou 扫码生成，也可由玩家在客户端“音乐账号”页面扫码共享；同时会生成稳定的设备文件 kugou-device.txt，请不要手动修改。
 # 旧 cookie.json 只会在 netease-cookie.json 不存在时复制迁移，原文件保留；不会迁移到 QQ 账号。
 # 群组服只在 Velocity 配置音源账号；economy-bridge-only=true 的 Paper / Folia 后端不创建账号文件。
 # 保存账号文件后，下一次搜索或解析读取新账号；/music reload 会取消尚未完成的扫码登录。
@@ -20,11 +21,11 @@ server-id=
 # 客户端显示的全服音乐频道名称，可以改成自己的服务器名称。
 channel-name=MineKU Music
 
-# 每位玩家最多可保留的待播歌曲数：1～100，默认 3 首；正在播放的歌曲不占名额。
+# 每位玩家最多可保留的待播歌曲数：1～100，或 -1 表示不限制，默认 3 首；正在播放的歌曲不占名额。
 # 热重载降低上限时保留已经入队的歌曲，只限制之后的点歌。
 player-queue-limit=3
 
-# 整个频道最多可保留的待播歌曲数：1～1000，默认 100 首；队列满后不能继续点歌。
+# 整个频道最多可保留的待播歌曲数：1～1000，或 -1 表示不限制，默认 100 首；队列满后不能继续点歌。
 # 热重载降低上限不会删除原有队列，需等待待播数量降到上限以下才能继续点歌。
 queue-limit=100
 
@@ -36,9 +37,22 @@ request-cooldown-seconds=30
 # 数值越小，同步越频繁、消息越多；一般保持默认值即可。
 sync-seconds=2
 
+# 【排行榜与歌单】
+# 是否允许玩家把整个排行榜或歌单加入队列，默认 true。
+# 客户端仍可浏览排行榜和歌单并逐首点歌；此项只控制“整单加入队列”以及客户端推荐/排行榜/歌单页的“推全服”。
+# 整单添加不占用“每位玩家待播数”名额，但仍受每次数量上限、全服队列上限、重复歌曲过滤和点歌冷却限制。
+# 开启点歌收费时不支持整单添加（界面不显示该按钮）。
+batch-request-enabled=true
+
+# 是否仅管理员可以整单添加，默认 false；false 表示所有有点歌权限的玩家都可以整单添加。
+batch-request-admin-only=false
+
+# 每次整单最多加入的歌曲数量：1～100，或 -1 表示不限制，默认 10；队列剩余位置不足时按剩余位置添加。
+batch-request-limit=10
+
 # 【空闲自动播放】
-# 留空关闭。有听众且没有玩家点歌时按顺序循环，最多 100 首。示例：netease:123456,qq:003abcDEF
-# 网易云使用歌曲数字 ID，QQ 音乐使用歌曲 MID。自动播放免费，玩家点歌成功后立即让位。
+# 留空关闭。有听众且没有玩家点歌时按顺序循环，最多 100 首。示例：netease:123456,qq:003abcDEF,kugou:0123456789ABCDEF0123456789ABCDEF
+# 网易云使用歌曲数字 ID，QQ 音乐使用歌曲 MID，酷狗使用 32 位歌曲 Hash（不区分大小写）。自动播放免费，玩家点歌成功后立即让位。
 idle-playlist=
 
 # 频道空闲多少秒后开始自动播放，范围 0～3600，默认 30。歌单内连续播放无需重新等待。
@@ -75,3 +89,9 @@ economy-bridge-only=false
 # 密钥仅供服务器之间使用，不要发给玩家，也不要上传到公开仓库。
 # 此项变更必须完整重启，不支持 /minekumusic reload；请先完成未决交易，再协调修改代理和后端。
 economy-bridge-secret=
+
+# 【Fabric 服务端】
+# Fabric 服务端管理命令（skip、pause、resume、remove、clear、reload、login、diagnose）所需的 OP 权限等级：1～4，默认 2。
+# 仅 Fabric 服务端读取此项；Paper / Folia 使用 dangomusic.admin 权限，Velocity 由代理端权限插件分配。
+# Fabric 服务端安装 LuckPerms 时优先读取 dangomusic.use / dangomusic.request / dangomusic.vote / dangomusic.admin 节点，未定义的节点再按此项与默认规则判断。
+admin-op-level=2

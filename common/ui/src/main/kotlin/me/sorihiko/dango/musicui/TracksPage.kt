@@ -314,8 +314,16 @@ internal class TracksPage(private val screen: MusicScreen) {
             else -> I18n.format("%d songs", tracks.size)
         }
         ui.text(sub, x, y + 34f, 11f, Theme.TEXT_SECONDARY, Theme.FONT_SEMIBOLD)
+        // 整单推全服：歌单详情里的歌来自玩家自己的音源，由服务端逐首校验后入队
+        val playLabel = I18n.text("Play all")
+        val pushLabel = I18n.text(if (ServerMusic.batchRequesting) "Adding..." else "Push to server")
+        val playWidth = ui.width(playLabel, 12f, Theme.FONT_SEMIBOLD) + 44f
+        val pushWidth = ui.width(I18n.text("Push to server"), 12f, Theme.FONT_SEMIBOLD) + 52f
+        val pushable = state.page == Page.PLAYLIST && !tracks.isNullOrEmpty() &&
+            ServerMusic.available && ServerMusic.batchRequestAvailable
+
         // 歌单还在加载：知道总数就按比例走（平滑地追上去），不知道就来回滑，表示没卡住
-        // 已经先显示了一部分时，进度条挪到"播放全部"右边，不和按钮重叠
+        // 已经先显示了一部分时，进度条挪到"播放全部"（和"推全服"）右边，不和按钮重叠
         val partial = tracks != null && partiallyLoaded()
         if ((tracks == null || partial) && state.page != Page.SEARCH && state.page != Page.QUEUE) {
             val pr = loadingProgress()
@@ -326,19 +334,34 @@ internal class TracksPage(private val screen: MusicScreen) {
             }
             val target = pr?.takeIf { it[1] > 0 }?.let { (it[0].toFloat() / it[1]).coerceIn(0f, 1f) }
             val shownFraction = target?.let { loadBar.tick(it) }
-            val barX = if (partial) x + ui.width(I18n.text("Play all"), 12f, Theme.FONT_SEMIBOLD) + 44f + 14f else x
+            val barX = if (partial) x + playWidth + 8f + (if (pushable) pushWidth + 8f else 0f) + 14f else x
             val barY = if (partial) y + (if (headerH > 100f) 64f else 52f) + 7f else y + 54f
             ui.progressBar(LayoutBounds(barX, barY, 180f, 4f), shownFraction)
         }
 
         // 播放全部
         if (!tracks.isNullOrEmpty() && state.page != Page.QUEUE) {
-            val label = I18n.text("Play all")
-            val pb = LayoutBounds(x, y + (if (headerH > 100f) 64f else 52f) - 6f, ui.width(label, 12f, Theme.FONT_SEMIBOLD) + 44f, 30f)
+            val pb = LayoutBounds(x, y + (if (headerH > 100f) 64f else 52f) - 6f, playWidth, 30f)
             ctx.drawShape(pb, ShapeStyle(if (ui.hover(pb)) RED.copy(a = 0.85f) else RED, 15f))
             ui.icon("▶", pb.x + 17f, pb.y + 15f, 11f, Theme.TEXT_PRIMARY)
-            ui.text(label, pb.x + 30f, pb.y + 9f, 12f, Theme.TEXT_PRIMARY, Theme.FONT_SEMIBOLD)
+            ui.text(playLabel, pb.x + 30f, pb.y + 9f, 12f, Theme.TEXT_PRIMARY, Theme.FONT_SEMIBOLD)
             ui.hits += pb to { ServerMusic.playPersonal(tracks, if (MusicPlayer.shuffle && radio() == null) (tracks.indices).random() else 0, radio()) }
+            if (headerH < 100f) headerH = 92f
+        }
+
+        // 整单推全服
+        if (pushable) {
+            val pushes = tracks
+            val busy = ServerMusic.batchRequesting || ServerMusic.requestingSong
+            val sb = LayoutBounds(x + playWidth + 10f, y + (if (headerH > 100f) 64f else 52f) - 6f, pushWidth, 30f)
+            ctx.drawShape(sb, ShapeStyle(if (busy) Theme.ACCENT.copy(a = 0.55f) else if (ui.hover(sb)) Theme.ACCENT.copy(a = 0.85f) else Theme.ACCENT, 15f))
+            ui.icon("↑", sb.x + 17f, sb.y + 15f, 12f, Theme.TEXT_PRIMARY)
+            ui.text(pushLabel, sb.x + 30f, sb.y + 9f, 12f, Theme.TEXT_PRIMARY, Theme.FONT_SEMIBOLD)
+            ui.tooltip(sb, if (ServerMusic.batchLimit < 0) I18n.text("Push songs to the server queue")
+                else I18n.format("Push up to %d songs to the server queue", ServerMusic.batchLimit))
+            if (!busy) ui.hits += sb to {
+                if (!ServerMusic.requestBatchTracks(pushes) && !ServerMusic.joined) screen.go(Page.PARTY)
+            }
             if (headerH < 100f) headerH = 92f
         }
 

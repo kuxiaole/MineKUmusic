@@ -7,7 +7,7 @@ import static me.sorihiko.dango.protocol.MusicProtocol.PAGE_SIZE;
 
 /** Shared command descriptions and completion rules; snapshots contain no platform objects. */
 public final class MusicCommands {
-    public enum Mode { FOLIA, VELOCITY, BRIDGE }
+    public enum Mode { FOLIA, VELOCITY, BRIDGE, FABRIC }
     public record QueueItem(String entryId, String requesterId) {}
     public record Snapshot(List<QueueItem> queue, String instance, int historySize) {
         public static final Snapshot EMPTY = new Snapshot(List.of(), "");
@@ -21,6 +21,7 @@ public final class MusicCommands {
             new Definition("join", false),
             new Definition("queue", true),
             new Definition("history", true),
+            new Definition("clearhistory", false),
             new Definition("search", true),
             new Definition("searchpage", true),
             new Definition("request", true),
@@ -36,13 +37,14 @@ public final class MusicCommands {
             new Definition("login", true),
             new Definition("payment", true)
     );
-    private static final Set<String> ADMIN = Set.of("skip", "pause", "resume", "remove", "clear", "reload", "payment", "login", "diagnose");
+    private static final Set<String> ADMIN = Set.of("skip", "pause", "resume", "remove", "clear", "clearhistory", "reload", "payment", "login", "diagnose");
     private MusicCommands() {}
     public static String name(String[] args) { return args.length == 0 ? "help" : args[0].toLowerCase(Locale.ROOT); }
     public static boolean known(String command, Mode mode) {
         return COMMANDS.stream().anyMatch(c -> c.name.equals(command))
                 && (mode != Mode.BRIDGE || Set.of("help", "reload", "payment").contains(command))
-                && (mode != Mode.VELOCITY || !command.equals("payment"));
+                && (mode != Mode.VELOCITY || !command.equals("payment"))
+                && (mode != Mode.FABRIC || !command.equals("payment"));
     }
     public static boolean allowed(MusicServer.Peer peer, String command, Mode mode) {
         if (!known(command, mode)) return false;
@@ -92,15 +94,15 @@ public final class MusicCommands {
             candidates = COMMANDS.stream().map(Definition::name).filter(c -> allowed(peer, c, mode)).toList();
         } else if (!allowed(peer, name(args), mode)) return List.of();
         else if (args.length == 3 && name(args).equals("payment")) candidates = List.of("paid", "cancel");
-        else if (args.length == 3 && name(args).equals("login") && Set.of("status", "cancel").contains(args[1])) candidates = List.of("netease", "qq");
+        else if (args.length == 3 && name(args).equals("login") && Set.of("status", "cancel").contains(args[1])) candidates = List.of("netease", "qq", "kugou");
         else if (args.length == 2) candidates = switch (name(args)) {
             case "queue" -> IntStream.rangeClosed(1, Math.max(1, (state.queue.size() + PAGE_SIZE - 1) / PAGE_SIZE)).mapToObj(Integer::toString).toList();
             case "history" -> IntStream.rangeClosed(1, MusicChat.historyPages(state.historySize)).mapToObj(Integer::toString).toList();
             case "withdraw" -> state.queue.stream().filter(e -> e.requesterId.equals(peer.id().toString())).map(QueueItem::entryId).toList();
             case "remove" -> state.queue.stream().map(QueueItem::entryId).toList();
             case "vote" -> state.instance.isEmpty() ? List.of() : List.of(state.instance);
-            case "login" -> List.of("netease", "qq", "status", "cancel");
-            case "search", "request" -> List.of("netease", "qq");
+            case "login" -> List.of("netease", "qq", "kugou", "status", "cancel");
+            case "search", "request" -> List.of("netease", "qq", "kugou");
             default -> List.of();
         };
         else return List.of();

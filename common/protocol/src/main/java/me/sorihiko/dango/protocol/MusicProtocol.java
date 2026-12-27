@@ -33,6 +33,8 @@ public final class MusicProtocol {
                 this.nativeId = Long.toString(value);
             } else if ("qq".equals(this.source) && nativeId != null && nativeId.matches("[A-Za-z0-9]{1,64}")) {
                 this.nativeId = nativeId;
+            } else if ("kugou".equals(this.source) && nativeId != null && nativeId.matches("[A-Fa-f0-9]{32}")) {
+                this.nativeId = nativeId.toUpperCase(Locale.ROOT);
             } else throw new IllegalArgumentException("Unsupported music source or song ID");
         }
         public String key() { return source + ":" + nativeId; }

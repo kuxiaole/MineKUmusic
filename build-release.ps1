@@ -18,7 +18,8 @@ foreach ($target in $targets) {
 # Do not merge a new build into a previous release containing discontinued clients.
 if (Test-Path -LiteralPath $release) {
     $expected = @($targets | ForEach-Object { "MineKUmusic-$version+$_.jar" }) +
-        @("MineKUmusic-server-$version.jar", "MineKUmusic-server-$version-velocity.jar")
+        @("MineKUmusic-server-$version.jar", "MineKUmusic-server-$version-velocity.jar",
+          "MineKUmusic-server-$version+26.4.1-fabric.jar")
     $extra = Get-ChildItem -LiteralPath $release -File -Filter '*.jar' | Where-Object { $_.Name -notin $expected }
     if ($extra) { throw "Unrelated JARs in $release. Use -Preview or a new release version." }
 }
@@ -83,17 +84,22 @@ $jars = foreach ($target in $targets) {
 }
 $plugin = "$root/server/build/libs/MineKUmusic-server-$version.jar"
 $proxy = "$root/server/build/libs/MineKUmusic-server-$version-velocity.jar"
+$fabricServer = "$root/server/build/libs/MineKUmusic-server-$version+26.4.1-fabric.jar"
 if ((Read-JarEntry $plugin 'plugin.yml') -notmatch "(?m)^version: '$([regex]::Escape($version))'\s*$") {
     throw "Wrong version in $plugin"
 }
 if ((Read-JarEntry $proxy 'velocity-plugin.json' | ConvertFrom-Json).version -ne $version) {
     throw "Wrong version in $proxy"
 }
+$fabricMod = Read-JarEntry $fabricServer 'fabric.mod.json' | ConvertFrom-Json
+if ($fabricMod.id -ne 'minekumusic' -or $fabricMod.version -ne $version) {
+    throw "Wrong mod id or version in $fabricServer"
+}
 
 # Build the archive from a fresh directory so previous releases and extra files cannot leak into it.
 $stage = Join-Path $dist ".release-$version-$([guid]::NewGuid())"
 New-Item -Path $stage -ItemType Directory -Force | Out-Null
-foreach ($file in @($jars) + @($plugin, $proxy)) { Copy-Item -LiteralPath $file -Destination $stage }
+foreach ($file in @($jars) + @($plugin, $proxy, $fabricServer)) { Copy-Item -LiteralPath $file -Destination $stage }
 Copy-Item -LiteralPath "$root/docs/CHANGELOG-MineKUmusic-$version.md" -Destination "$stage/RELEASE-NOTES.md"
 $install = [IO.File]::ReadAllText("$root/docs/INSTALL.txt").Replace('@VERSION@', $version)
 [IO.File]::WriteAllText("$stage/INSTALL.txt", $install, $utf8)
@@ -114,4 +120,4 @@ Get-ChildItem -LiteralPath $stage -File | ForEach-Object { Move-Item -LiteralPat
 Remove-Item -LiteralPath $stage
 Move-Item -LiteralPath "$stage.zip" -Destination $zip -Force
 [IO.File]::WriteAllLines("$dist/SHA256SUMS-v$version.txt", [string[]]($checksums + (Get-ChecksumLine $zip)), $utf8)
-Write-Host "Verified $($jars.Count) clients and 2 plugins. Release: $zip"
+Write-Host "Verified $($jars.Count) clients, 2 plugins and 1 Fabric server mod. Release: $zip"

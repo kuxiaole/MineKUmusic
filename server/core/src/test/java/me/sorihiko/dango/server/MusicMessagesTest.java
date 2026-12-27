@@ -31,6 +31,8 @@ class MusicMessagesTest {
         var viewer = new MusicServer.Peer(UUID.randomUUID(), "Viewer", true, false, false, false);
         assertTrue(clicks(MusicChat.history(m, viewer, List.of(item), 0)).isEmpty());
         assertThrows(MusicMessages.Failure.class, () -> MusicChat.history(m, viewer, history, 2));
+        var admin = new MusicServer.Peer(UUID.randomUUID(), "Admin", true, true, true, true);
+        assertTrue(clicks(MusicChat.history(m, admin, List.of(item), 0)).contains(ClickEvent.runCommand("/minekumusic clearhistory")));
     }
     @Test void writesChineseDocumentedDefaultsAndRetainsCustomValuesAndComments() throws Exception {
         MusicMessages m = load("# 店主自己的注释\nchat.prefix=<brand>[合成测试服] </brand>\ncolor.brand=#C084FC\ncustom.option=保留\n");

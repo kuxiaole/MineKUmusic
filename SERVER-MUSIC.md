@@ -1,10 +1,10 @@
 # MineKUmusic 全服音乐
 
-客户端支持 Minecraft 26.1.2 / 26.2 / 26.3 / 26.4 的 Fabric 和 NeoForge，以及 26.4.1 的 Fabric。服务端提供 Paper / Folia 和 Velocity 插件。所有组件使用 Java 25。项目、插件和发行文件名称为 `MineKUmusic`，客户端内显示为 `MineKU Music`。需要替换原 DangoMusic，不要同时安装两个相同 mod ID 的版本。
+客户端支持 Minecraft 26.1.2 / 26.2 / 26.3 / 26.4 的 Fabric 和 NeoForge，以及 26.4.1 的 Fabric。服务端提供 Paper / Folia 和 Velocity 插件，以及 Minecraft 26.4.1 的 Fabric 服务端模组。所有组件使用 Java 25。项目、插件和发行文件名称为 `MineKUmusic`，客户端内显示为 `MineKU Music`。需要替换原 DangoMusic，不要同时安装两个相同 mod ID 的版本。
 
 本版本由 **小乐** 开发，基于 [Sorihiko / DangoMusic](https://github.com/Sorihiko/DangoMusic) 修改，服务端队列、点歌与代理接入参考 [Coloryr / AllMusic](https://github.com/Coloryr/AllMusic)。原有界面的 MuoniumPlayer 设计署名与第三方许可证也予以保留，详见 [CREDITS.md](CREDITS.md) 和客户端“设置 → 关于”。
 
-1.9.6 服务器插件使用 Paper 提供的 Bukkit 与调度器 API。同一个服务器 JAR 支持 Paper 26.1.2 / 26.2 / 26.3 / 26.4，以及 Folia 26.1.2 / 26.2 / 26.3。Paper 26.4 API 编译和服务端检查已通过，尚未在真实 26.4 服务器上运行验证。Folia 26.4 未验证。发行构建使用最低支持版本的 Folia API `26.1.2.build.8-stable` 和 Velocity API `4.3.0`。客户端依赖如下，Fabric 还需要安装相应的 Fabric API：
+1.9.7 服务器插件使用 Paper 提供的 Bukkit 与调度器 API。同一个服务器 JAR 支持 Paper 26.1.2 / 26.2 / 26.3 / 26.4，以及 Folia 26.1.2 / 26.2 / 26.3。Paper 26.4 API 编译和服务端检查已通过，尚未在真实 26.4 服务器上运行验证。Folia 26.4 未验证。发行构建使用最低支持版本的 Folia API `26.1.2.build.8-stable` 和 Velocity API `4.3.0`。客户端依赖如下，Fabric 还需要安装相应的 Fabric API：
 
 | Minecraft | Fabric Loader | Fabric API | NeoForge |
 | --- | --- | --- | --- |
@@ -22,15 +22,23 @@
 
 ### 独立 Paper / Folia
 
-1. 将 `MineKUmusic-server-1.9.6.jar` 放入 Paper 26.1.2 / 26.2 / 26.3 / 26.4，或 Folia 26.1.2 / 26.2 / 26.3 的 `plugins` 目录。
+1. 将 `MineKUmusic-server-1.9.7.jar` 放入 Paper 26.1.2 / 26.2 / 26.3 / 26.4，或 Folia 26.1.2 / 26.2 / 26.3 的 `plugins` 目录。
 2. 全新安装首次启动后，在 `plugins/MineKUmusic/config.properties` 调整频道名称和点歌规则，使用 `/minekumusic reload` 生效。升级安装按下文说明读取旧目录。
 3. 玩家根据上表安装与游戏版本和加载器匹配的客户端，在播放器左侧打开“全服音乐”，自行加入频道。
 
+### 独立 Fabric 26.4.1 服务端
+
+1. 在 Minecraft 26.4.1 的 Fabric 服务端（Fabric Loader `0.20.1`）的 `mods` 目录放入两个 JAR：`MineKUmusic-server-1.9.7+26.4.1-fabric.jar` 和 Fabric API `0.170.1+26.4.1`。这是仅服务端模组，不需要装进玩家客户端。
+2. 首次启动后，配置、消息、账号、队列等数据位于服务端根目录的 `config/minekumusic/`，与 Paper 的 `plugins/MineKUmusic/` 相同，可直接复用 `config.properties`、`messages.properties`、账号文件和 `queue.json`。
+3. 权限：普通功能默认所有玩家可用；管理命令需要 OP 权限等级不低于 `admin-op-level`（默认 2）。服务端安装 LuckPerms 时，优先按 `dangomusic.use`、`dangomusic.request`、`dangomusic.vote`、`dangomusic.admin` 节点判断，未定义的节点回退到默认规则 / OP 等级。支持 `/minekumusic`、`/music`、`/kum` 和相同的 Tab 补全。
+4. 独立 Fabric 端不包含 Vault 经济适配，点歌始终免费：`request-fee-enabled=true` 与 `economy-bridge-only=true` 会被忽略并在启动日志中警告，`reload` 后仍保持免费。音源扫码登录（`/music login netease|qq|kugou`）和玩家共享会员账号不受影响。
+5. 该服务端模组面向 26.4.1 原版/Fabric 专用服；Paper 混合端、NeoForge 或其它代理方案未验证。
+
 ### Velocity 群组服
 
-1. 将 `MineKUmusic-server-1.9.6-velocity.jar` 放入 Velocity 4.3.0 的 `plugins` 目录。
+1. 将 `MineKUmusic-server-1.9.7-velocity.jar` 放入 Velocity 4.3.0 的 `plugins` 目录。
 2. 使用代理生成的插件数据目录中的 `config.properties` 配置全服频道。
-3. 免费模式下后端不用安装音乐插件。开启收费时，后端安装 `MineKUmusic-server-1.9.6.jar` 并设为经济桥接模式，步骤见下文。不要同时部署独立 Paper / Folia 音乐实例，队列、权限和播放时间全部由代理管理。
+3. 免费模式下后端不用安装音乐插件。开启收费时，后端安装 `MineKUmusic-server-1.9.7.jar` 并设为经济桥接模式，步骤见下文。不要同时部署独立 Paper / Folia 音乐实例，队列、权限和播放时间全部由代理管理。
 4. 保持客户端到同一代理的连接即可跨后端续播。切换到另一个代理地址属于重新连接。
 
 不需要额外开放音乐插件端口，不依赖 Firebase、Redis 或 AllMusic。玩家没有安装 MineKU Music 也可以正常进入服务器，但无法收听频道。
@@ -39,7 +47,7 @@
 
 ### 从旧版升级
 
-- 升级到 1.9.6 前，等正在核对的交易完成，停服并备份实际使用的完整插件数据目录。群组服同时替换 Velocity 和各收费后端的 JAR。旧 `payments.json` 自动读取，无需转换。新交易会写入 `payments.jsonl`，备份或迁移时务必同时保留两份文件（如存在）。1.8.4 之前的插件无法读取追加日志，产生新交易后不要直接降级或仅还原旧账本。
+- 升级到 1.9.7 前，等正在核对的交易完成，停服并备份实际使用的完整插件数据目录。群组服同时替换 Velocity 和各收费后端的 JAR。旧 `payments.json` 自动读取，无需转换。新交易会写入 `payments.jsonl`，备份或迁移时务必同时保留两份文件（如存在）。1.8.4 之前的插件无法读取追加日志，产生新交易后不要直接降级或仅还原旧账本。
 - 从 1.9.0 以前的版本升级时，插件自动补齐空闲歌单配置和聊天文案，保留旧队列。历史从升级后开始记录。播放器里的历史页和等待时间需要同时升级频道插件与客户端，旧服务端上会隐藏这两项。自动播放默认关闭。
 - 1.8.4 客户端与频道插件会自动协商精简同步和付款状态。旧客户端仍收取完整快照。升级两端后，重连到同一频道可找回本人的待处理交易，或服务端内存中最近一笔结果。已完成的结果最多缓存 30 分钟、总计 1024 位玩家，重启后以交易账本为准。
 - 1.7.3 修复全服频道退服后个人音乐自动播放，只需更新客户端；服务端协议和配置不变，1.7.2 插件可继续使用。
@@ -51,7 +59,7 @@
 - 1.6.9 新增点歌成功后的全服聊天公告与点击加入。请更新客户端，以及管理频道的独立 Paper / Folia / Velocity 插件后完整重启；群组服经济桥接后端无需为此功能增加配置。旧客户端仍可在全服音乐页面手动加入，点击公告会提示升级。升级会在 `messages.properties` 中补齐带中文注释的 `request.announcement`、`join.*` 和命令说明，保留已有自定义值。
 - 1.6.8 修复客户端 Java 25 的 C2 编译兼容规则加载，避免临时文件路径问题导致规则未生效却记录成功。只需替换客户端 JAR，服务端可继续使用 1.6.6 / 1.6.7；随包的 1.6.8 插件仅同步版本号。
 - 1.6.7 的改动为客户端界面翻译：修复“取消”“搜索”按钮，语言选项按当前界面语言显示，设置中的悬浮显示、三维歌词、时长单位，以及扫码登录和歌曲编号提示统一使用中文。此次修复只需替换客户端 JAR，服务端可继续使用 1.6.6；随包的 1.6.7 插件仅同步版本号。
-- 更新客户端前关闭游戏，替换旧 JAR，不要同时保留新旧版本。客户端文件格式为 `MineKUmusic-1.9.6+<游戏版本>-<加载器>.jar`，例如 `MineKUmusic-1.9.6+26.4-fabric.jar`。不支持费用确认的旧客户端在收费服务器会收到升级提示，不会直接扣款。
+- 更新客户端前关闭游戏，替换旧 JAR，不要同时保留新旧版本。客户端文件格式为 `MineKUmusic-1.9.7+<游戏版本>-<加载器>.jar`，例如 `MineKUmusic-1.9.7+26.4-fabric.jar`。不支持费用确认的旧客户端在收费服务器会收到升级提示，不会直接扣款。
 - 两种插件显示名称均为 `MineKUmusic`。Paper / Folia 全新安装使用 `plugins/MineKUmusic`；Velocity 内部插件 ID 保持小写 `minekumusic`，全新安装使用 `plugins/minekumusic`。
 - 若新目录没有 `config.properties`，Paper / Folia 按 `plugins/minekumusic`、`plugins/DangoMusic` 的顺序查找旧配置，Velocity 则查找 `plugins/dangomusic-server`；找到后继续使用对应旧目录。Cookie、队列、频道名称和 `server-id` 会一并保留，启动日志会显示实际读取目录。Windows 上仅大小写不同的目录通常视为同一目录。
 - 若新目录已有 `config.properties`，则以新目录为准。需要迁移时，停服后完整复制旧目录内容到新目录，保留 `server-id`。
@@ -71,20 +79,21 @@ MineKU Music: JIT workaround installed (Java 25): 2 compiler directives added
 
 ## 音源
 
-个人音乐支持网易云、QQ 音乐、酷狗；全服频道只支持网易云和 QQ 音乐。点歌费用由游戏内经济插件提供，与音源账号是否具备歌曲播放权限相互独立。
+个人音乐支持网易云、QQ 音乐、酷狗；全服频道同样支持这三个音源，其中酷狗需要在服务端扫码登录后才能解析播放地址。点歌费用由游戏内经济插件提供，与音源账号是否具备歌曲播放权限相互独立。
 
-服务端分别使用网易云和 QQ 音乐的搜索、歌曲详情、歌词与播放地址接口。两个音源使用各自的账号 Cookie，账号实际权限及音源返回决定能否点播；未配置时使用匿名模式。全服搜索页可选择音源，客户端按服务器或群组的固定标识记住选择，不会更改个人音乐当前音源。
+服务端分别使用网易云、QQ 音乐和酷狗的搜索、歌曲详情、歌词与播放地址接口。网易云和 QQ 音乐使用各自账号的 Cookie，酷狗使用扫码登录保存的账号，账号实际权限及音源返回决定能否点播；未配置网易云 / QQ 账号时使用匿名模式，酷狗可以匿名搜索和浏览公开榜单、歌单，但播放必须使用服务器账号。全服搜索页可选择服务器开启的音源，客户端按服务器或群组的固定标识记住选择，不会更改个人音乐当前音源。
 
-只接受接口正常返回的完整 MP3；无可用地址、仅试听或其他编码格式会明确失败。Cookie 不发送给玩家，不写入队列或协议消息，也不会被加入音频下载请求；客户端直接使用音源返回的播放地址下载音频。玩家自己的各音源登录只用于个人音乐。两种音源共用点歌费用、冷却和队列限额，同一音源的同一歌曲不能重复入队。
+只接受接口正常返回的完整 MP3；无可用地址、仅试听、需要额外安全验证或其他编码格式会明确失败。账号凭据不发送给玩家，不写入队列或协议消息，也不会被加入音频下载请求；客户端直接使用音源返回的播放地址下载音频。玩家自己的各音源登录只用于个人音乐。所有音源共用点歌费用、冷却和队列限额，同一音源的同一歌曲不能重复入队。
 
 ### 配置会员账号（仅 JSON）
 
-服务端只读取浏览器导出的 **Cookie 对象数组**，不接受 `netease-cookie.txt`、分号分隔的 Cookie 文本或键值 JSON 对象。1.7.0 使用两份独立文件：
+服务端为网易云和 QQ 音乐读取浏览器导出的 **Cookie 对象数组**，不接受 `netease-cookie.txt`、分号分隔的 Cookie 文本或键值 JSON 对象。1.7.0 使用两份独立文件：
 
 | 音源 | 文件 | 应导出的站点 |
 | --- | --- | --- |
 | 网易云音乐 | `netease-cookie.json` | `music.163.com` |
 | QQ 音乐 | `qq-cookie.json` | `y.qq.com` |
+| 酷狗音乐 | `kugou-account.json` | 由 `/music login kugou` 扫码生成，无需手动编辑 |
 
 1. 替换插件 JAR 并完整重启一次。首次启动在实际数据目录生成两份内容为 `[]` 的文件；已有文件不会被覆盖。全新独立 Paper / Folia 使用 `plugins/MineKUmusic/`，Velocity 使用 `plugins/minekumusic/`；升级安装以启动日志显示的位置为准。
 2. 将对应站点导出的 JSON 原样保存到对应文件。最外层必须是数组 `[...]`，每项有字符串类型的 `name` 和 `value`；保留 `domain`、`path` 以及浏览器附带的其他字段即可，无需拼接为 `name=value`。不要混用两个音源的账号文件。
@@ -114,9 +123,11 @@ JSON 使用 UTF-8，可带 BOM。`name`、`value` 必须为字符串；`domain`�
 
 文件不存在或为 `[]` 时匿名访问。登录失效、账号无播放权限或仅返回试听时仍明确返回失败。旧版 `netease-cookie.txt` 不读取；从 TXT 升级须重新导出 JSON，不能只修改扩展名。发行包中的 `netease-cookie.json.example` 和 `qq-cookie.json.example` 都是空数组模板，不包含账号。真实 Cookie 只放在服务器插件数据目录，不放入公开仓库或分发包。
 
+酷狗账号保存到 `kugou-account.json`，文件同时记录登录凭据和稳定的设备标识（`kugou-device.txt`）；不要用浏览器 Cookie 数组覆盖该文件。未登录时仍可在服务器端搜索酷狗歌曲、读取公开榜单和推荐歌单，但点歌解析会返回需要登录的提示。玩家可在客户端“全服音乐 → 音乐账号”的酷狗卡片点击“扫码共享”，登录后由全服共用并记录贡献者（`kugou-contribution.json`）；管理员也可以直接点击同一按钮，或在游戏内执行 `/music login kugou` 扫码。贡献者或管理员可以移除账号；删除账号文件后其他人即可重新扫码共享。
+
 ### 玩家共享会员账号
 
-客户端与管理频道的 Paper / Folia / Velocity 插件均使用 1.7.5 或更高版本后，玩家可在“全服音乐 → 音乐账号”查看两个平台的账号状态。缺少账号、账号失效或暂时验证失败时，点击“扫码共享”，使用对应音乐 App 确认。服务端验证登录身份和有效音乐会员资格后才接替账号，页面显示贡献玩家。
+玩家可在“全服音乐 → 音乐账号”查看网易云、QQ 音乐和酷狗的账号状态，并扫码分享对应平台的有效会员账号。缺少账号、账号失效或暂时验证失败时，点击“扫码共享”，使用对应音乐 App 确认。服务端验证登录身份和有效音乐会员资格后才接替账号，页面显示贡献玩家。
 
 - 每个平台同时使用一个账号。贡献者仅在该账号可用期间免除对应平台的点歌费用，仍受队列上限和点歌冷却限制。
 - 每 60 秒及免费点歌确认时复核。明确登录失效、会员到期、账号被接替或撤回，立即取消优惠。网络异常的免费宽限期不超过上次成功验证后的 5 分钟，且不超过会员到期时间；异常期间立即允许其他玩家扫码接替。验证恢复且账号尚未被替换时自动恢复优惠。
@@ -124,7 +135,7 @@ JSON 使用 UTF-8，可带 BOM。`name`、`value` 必须为字符串；`domain`�
 - 费用或贡献归属在点歌过程中变化时重新确认，不会自动把免费点歌转成扣费；已接受的点歌不追补费用。
 - 扫码会话有效期 180 秒，每个平台及每位玩家同时一个，每次发起至少间隔 30 秒。二维码只发给发起人，账号凭据不下发给玩家。
 
-账号仍保存在 netease-cookie.json 和 qq-cookie.json，贡献归属及验证时间分别保存在对应的 *-contribution.json。手动更换 Cookie 会清除原贡献归属，按“服务器提供”处理。备份账号时应一并保留贡献记录；群组服只在 Velocity 端保存。撤回会将当前 Cookie 清空为 []，防止旧 cookie.json 再次被自动导入。
+玩家共享账号适用于网易云、QQ 音乐和酷狗音乐。网易云和 QQ 账号保存在 netease-cookie.json 和 qq-cookie.json，贡献归属及验证时间保存在对应的 *-contribution.json；酷狗账号保存在 kugou-account.json，贡献归属保存在 kugou-contribution.json。手动更换 Cookie 或账号文件会清除原贡献归属，按“服务器提供”处理。备份账号时应一并保留贡献记录；群组服只在 Velocity 端保存。撤回会将当前 Cookie 清空为 []，防止旧 cookie.json 再次被自动导入；酷狗撤回会删除账号和归属文件。
 
 ### 管理员扫码登录
 
@@ -133,15 +144,16 @@ JSON 使用 UTF-8，可带 BOM。`name`、`value` 必须为字符串；`domain`�
 ```text
 /music login netease
 /music login qq
+/music login kugou
 /music login status
 /music login cancel qq
 ```
 
-需要 `dangomusic.admin` 权限；无需加入频道。先关闭聊天栏，播放器会显示对应二维码，用网易云音乐或 QQ 音乐手机应用扫码并确认。服务端校验登录成功后原子保存到对应账号文件；个人客户端账号不参与此流程。二维码及进度只发给发起登录的管理员，普通玩家不会收到账号信息。
+需要 `dangomusic.admin` 权限；无需加入频道。先关闭聊天栏，播放器会显示对应二维码，用网易云音乐、QQ 音乐或酷狗音乐手机应用扫码并确认。服务端校验登录成功后原子保存到对应账号文件；个人客户端账号不参与此流程。二维码及进度只发给发起登录的管理员，普通玩家不会收到账号信息。
 
 每个音源同一时间只允许一个扫码会话，每位管理员同时只能发起一个；会话最长三分钟。关闭弹窗、真正离线、重载或关闭插件会取消尚未提交的登录，失败和取消不覆盖旧账号。已进入验证成功后的保存步骤会完成保存。同一 Velocity 连接内切换后端会重新同步二维码状态。
 
-`status` 可加 `netease` 或 `qq`，只检查对应文件的格式及是否含 Cookie，不联网确认账号仍然有效。`cancel` 只取消自己的未完成会话，不删除现有账号；清除账号可将对应文件改为 `[]`。这些命令要求游戏内执行，控制台不能显示客户端二维码。经济桥接后端不提供登录命令。
+`status` 可加 `netease`、`qq` 或 `kugou`，只检查对应文件的格式及是否含凭据，不联网确认账号仍然有效。`cancel` 只取消自己的未完成会话，不删除现有账号；清除账号可将对应文件改为 `[]`，酷狗则删除 `kugou-account.json`。这些命令要求游戏内执行，控制台不能显示客户端二维码。经济桥接后端不提供登录命令。
 
 ## 使用
 
@@ -149,7 +161,7 @@ JSON 使用 UTF-8，可带 BOM。`name`、`value` 必须为字符串；`domain`�
 - 成功点歌后，所有在线玩家（含尚未加入频道的玩家）收到点歌人、歌曲和“点击加入全服音乐”按钮。独立服插件向本服发送，Velocity 向整个群组发送一次，经济桥接后端不重复广播。搜索、报价、取消、失败及待核对的扣款不公告，重复提交与正常重启恢复不重复公告；待核对交易在确认成功并首次入队后公告。
 - 玩家点击公告或执行 `/music join` 后，客户端走正常加入流程，保存个人播放状态并跟随当前频道；加入免费，收到公告不会自动订阅。重复点击不会重新保存个人快照或解除本人暂停。需具有 `dangomusic.use` 权限且客户端支持聊天加入；缺少模组或版本过旧时提供中文提示。
 - 加入时保存个人播放队列和状态，手动退出频道时恢复。退服前在全服频道，退服后恢复个人队列和进度并暂停；退服前在个人频道，保留原来的播放状态。点个人歌曲会先弹出切换确认。
-- 全服页支持搜索点歌、队列分页和撤回自己的待播歌曲；原有搜索和歌单旁的 `+` 也可点到全服。
+- 全服页支持搜索点歌、浏览排行榜和歌单、队列分页和撤回自己的待播歌曲；原有搜索和歌单旁的 `+` 也可点到全服。
 - 全服页、歌单中的全服点歌按钮及 `/minekumusic request` 都先显示确认弹窗，列出本次费用和币名。确认有效期 60 秒；取消或过期不扣款。命令点歌会在离开聊天界面后打开播放器确认。
 - 暂停只暂停本人收听，恢复时跟上全服进度；下一首按钮和快捷键用于投票切歌。个人拖动、上一首、随机和循环在频道模式不可用。
 - 队列先进先出。默认每人最多 3 首待播、成功点歌间隔 30 秒；当前歌曲不占待播名额。
@@ -158,11 +170,21 @@ JSON 使用 UTF-8，可带 BOM。`name`、`value` 必须为字符串；`domain`�
 - 客户端打开播放器时启用游戏原版文本输入，关闭后释放。26.3 起使用 SDL 文本输入接口。“全服队列 / 搜索点歌”支持选中背景滑动、悬停渐变和内容交叉淡入淡出。设置里的“减少频道动画”可关闭滑动。
 - 无人收听时，玩家点播的队列仍继续推进，空闲歌单停止播放。离线不会删除已经点入的歌曲。
 
+### 排行榜、歌单与整单点歌
+
+“全服音乐 → 搜索点歌”在支持该功能的服务端上会显示“搜索 / 排行榜 / 歌单”三个入口，排行榜和推荐歌单由服务端使用对应音源的服务器账号（`netease-cookie.json` / `qq-cookie.json` / `kugou-account.json`）统一读取，所有玩家看到相同内容，不需要登录玩家自己的音乐账号。旧服务端或旧客户端不会显示新增入口，搜索点歌保持原样。
+
+- 排行榜和推荐歌单可以翻页打开，进入后像搜索结果一样逐首点击 `+` 点歌，仍需加入频道、符合权限并遵守原有队列、冷却和收费规则。
+- 在搜索框粘贴网易云、QQ 音乐或酷狗的歌单/排行榜链接，或直接输入纯数字歌单 ID，提交后会直接打开该歌单（裸 ID 按当前选中的音源和当前入口判断类型）。公开歌单可以这样打开；玩家自己的私人歌单不通过服务器读取。
+- 在歌单页点击“整单加入”会把该榜单/歌单开头的歌曲批量加入队列。整单添加只在免费点歌模式下可用：`request-fee-enabled=true` 或 `request-fee-amount` 大于 0 时按钮不显示，服务端也会拒绝。每次最多加入 `batch-request-limit` 首（设为 `-1` 时不限制数量，仍受歌单实际长度、队列剩余容量和协议上限约束）；不会占用“每位玩家待播数”名额；已播放或队列中已有的重复歌曲、解析失败或无法获取完整音频的歌曲会跳过。整单成功后只广播一次合并公告，并开始点歌冷却。
+- 整单添加的权限由 `batch-request-enabled`（总开关）和 `batch-request-admin-only`（仅管理员）控制；普通玩家需要有点歌权限。服务端会先读取歌单候选曲目，再用服务器账号逐首校验音频，全部不可加入时返回错误提示。
+- 播放器里的推荐、排行榜和歌单详情页也支持直接推送：列表页使用标题旁的“推全服”按钮，推荐和排行榜的歌单卡片在悬停时显示左下角 `↑` 按钮。客户端只把当前可见歌单的歌曲引用（音源与歌曲 ID）发给服务端，服务端按同样的权限、免费模式、数量上限、去重和冷却规则解析并加入队列；被推歌单中的酷狗歌曲同样需要服务端已登录酷狗账号。推送同样不占用“每位玩家待播数”名额。
+
 ### 队列等待时间与播放历史
 
 “全服队列”和 `/music queue [页码]` 会把当前歌曲剩余时长与前面所有待播歌曲的标注时长相加，跨页也会计入。播放器随频道进度倒计时，聊天显示执行命令时的估计值。频道暂停后按恢复播放时计算。切歌、撤回、缓冲和音源故障会改变实际时间。
 
-在“全服音乐 → 播放历史”或 `/music history [页码]` 查看最近 50 首已结束或被切走的歌曲，最新的排在最前。聊天每页 10 首，播放器每页 20 首。未播放就撤回、解析失败的歌曲不计入。历史随 `queue.json` 和滚动备份保存，记录歌曲、点歌人显示名、开始时间和自动播放标记。重启恢复同一首歌不会重复计入。`/music clear` 不删除历史。
+在“全服音乐 → 播放历史”或 `/music history [页码]` 查看最近 50 首已结束或被切走的歌曲，最新的排在最前。聊天每页 10 首，播放器每页 20 首。未播放就撤回、解析失败的歌曲不计入。历史随 `queue.json` 和滚动备份保存，记录歌曲、点歌人显示名、开始时间和自动播放标记。重启恢复同一首歌不会重复计入。`/music clear` 不删除历史；管理员可用 `/music clearhistory`，或点击管理员历史页末尾的 **清空播放历史** 按钮清空全部记录。
 
 查看历史免费。点击 `+` 或“重新点歌”重新取得报价，仍需加入频道、具有点歌权限并确认费用，沿用对应平台贡献优惠、冷却和重复检查。
 
@@ -186,7 +208,7 @@ idle-delay-seconds=30
 
 - 查看播放状态、听众人数、队列容量、预计剩余时长、历史条数、空闲歌单与连续失败次数，以及存档写入和备份状态。
 - 查看当前未决交易及已等待的秒数。出现“需人工核对”时，在控制台找到原交易编号，按下方交易恢复步骤核对。诊断命令不会发起扣款或更改交易。
-- 两个平台分别展示账号验证状态和本次启动后最近一次搜索或解析的结果、耗时及距今秒数。未采样时显示“暂无耗时数据”。执行诊断不会额外访问音源，结果不含 Cookie、播放地址和交易编号。
+- 各音源分别展示账号状态和本次启动后最近一次搜索或解析的结果、耗时及距今秒数。未采样时显示“暂无耗时数据”。执行诊断不会额外访问音源，结果不含 Cookie、播放地址和交易编号。
 
 ## 点歌收费
 
@@ -214,7 +236,7 @@ economy-bridge-only=false
 
 ### Velocity 群组服
 
-1. Velocity 安装 `MineKUmusic-server-1.9.6-velocity.jar`，配置费用、币名和 `economy-bridge-secret`。密钥至少 32 个字符，使用随机生成的值。
+1. Velocity 安装 `MineKUmusic-server-1.9.7-velocity.jar`，配置费用、币名和 `economy-bridge-secret`。密钥至少 32 个字符，使用随机生成的值。
 2. 在每个允许点歌的 Paper / Folia 后端安装对应版本的 MineKUmusic 服务器插件、Vault 接口插件和经济插件。后端设置如下：
 
 ```properties
@@ -267,17 +289,21 @@ request-fee-enabled=false
 | --- | --- | --- |
 | `server-id` | 自动生成 UUID | 服务器或群组的固定标识，保留它以维持玩家选择 |
 | `channel-name` | `MineKU Music` | 界面显示的频道名称；已有配置不覆盖 |
-| `player-queue-limit` | `3` | 每位玩家的待播上限 |
-| `queue-limit` | `100` | 整个待播队列上限 |
+| `player-queue-limit` | `3` | 每位玩家的待播上限，范围 1～100，`-1` 表示不限制 |
+| `queue-limit` | `100` | 整个待播队列上限，范围 1～1000，`-1` 表示不限制 |
 | `request-cooldown-seconds` | `30` | 成功点歌之间的最短间隔 |
 | `sync-seconds` | `2` | 服务端推送进度的间隔 |
-| `idle-playlist` | 空 | 空闲歌单，逗号分隔，最多 100 首，留空关闭 |
+| `idle-playlist` | 空 | 空闲歌单，逗号分隔，最多 100 首，格式 `netease:歌曲ID`、`qq:歌曲MID` 或 `kugou:歌曲Hash`，留空关闭 |
 | `idle-delay-seconds` | `30` | 开始自动播放前的空闲秒数，范围 0～3600 |
 | `request-fee-enabled` | `false` | 是否对全服点歌收费 |
 | `request-fee-amount` | `10` | 每首点歌费用；0 表示免费 |
 | `currency-name` | `KU币` | 确认弹窗与付款提示中的货币名称 |
 | `economy-bridge-only` | `false` | Paper / Folia 后端仅提供经济桥接，队列由 Velocity 管理 |
 | `economy-bridge-secret` | 空 | 代理与桥接后端共享的随机密钥，至少 32 个字符 |
+| `admin-op-level` | `2` | 仅 Fabric 服务端：管理命令所需的最低 OP 权限等级，范围 1～4 |
+| `batch-request-enabled` | `true` | 是否允许把整个排行榜、歌单或播放器里的推荐/歌单推送到队列 |
+| `batch-request-admin-only` | `false` | 是否仅管理员可整单添加；关闭时所有有点歌权限的玩家可用 |
+| `batch-request-limit` | `10` | 每次整单最多加入的歌曲数，范围 1～100，`-1` 表示不限制 |
 
 配置文件使用 UTF-8。常用配置调整后执行 `/minekumusic reload`，频道标识、桥接模式和密钥变更则需完整重启，具体范围见下文；Cookie 文件下一次解析即生效。`queue.json` 自动保存队列和进度，重启时重新解析播放地址并从保存进度继续，不补算停机时间；不保存音频地址、Cookie 和投票。
 
@@ -290,10 +316,11 @@ request-fee-enabled=false
 | `/minekumusic join` | 免费加入全服音乐频道，需要 1.6.9 或更高版本客户端 | `dangomusic.use`，仅玩家 |
 | `/minekumusic queue [页码]` | 查看当前歌曲、队列条目 ID 和预计等待时间 | `dangomusic.use` |
 | `/minekumusic history [页码]` | 查看最近播放记录，点击可重新点歌 | `dangomusic.use`，点歌还需 `dangomusic.request` |
+| `/minekumusic clearhistory` | 清空全服播放历史，不改变当前歌曲和待播队列 | `dangomusic.admin` |
 | `/minekumusic diagnose` | 查看频道、存档、交易和音源状态 | `dangomusic.admin` |
-| `/minekumusic search [netease\|qq] <关键词>` | 免费搜索，默认网易云；每页 10 首，点击点歌或翻页 | `dangomusic.use` |
+| `/minekumusic search [netease\|qq\|kugou] <关键词>` | 免费搜索，默认网易云；每页 10 首，点击点歌或翻页 | `dangomusic.use` |
 | `/minekumusic searchpage <页码>` | 查看最近一次聊天搜索的指定页；也可点击翻页按钮 | `dangomusic.use` |
-| `/minekumusic request [netease\|qq] <歌曲ID或MID>` | 点歌，默认网易云；需要已加入频道 | `dangomusic.request` |
+| `/minekumusic request [netease\|qq\|kugou] <歌曲ID、MID或Hash>` | 点歌，默认网易云；需要已加入频道 | `dangomusic.request` |
 | `/minekumusic withdraw <条目ID>` | 撤回自己的待播歌曲 | `dangomusic.use` |
 | `/minekumusic vote` | 投票切歌，需要已加入频道 | `dangomusic.vote` |
 | `/minekumusic skip` | 直接切歌 | `dangomusic.admin` |
@@ -301,12 +328,12 @@ request-fee-enabled=false
 | `/minekumusic remove <条目ID>` | 删除任意待播歌曲 | `dangomusic.admin` |
 | `/minekumusic clear` | 停止当前歌曲并清空队列 | `dangomusic.admin` |
 | `/minekumusic reload` | 热重载常用配置，保留队列及交易状态 | `dangomusic.admin` |
-| `/minekumusic login <netease\|qq>` | 在管理员客户端显示全服账号登录二维码 | `dangomusic.admin`，仅玩家 |
-| `/minekumusic login status [netease\|qq]` | 查看账号文件配置情况，不检查在线有效性 | `dangomusic.admin`，仅玩家 |
-| `/minekumusic login cancel [netease\|qq]` | 取消自己的待完成扫码，不删除已有账号 | `dangomusic.admin`，仅玩家 |
+| `/minekumusic login <netease\|qq\|kugou>` | 在管理员客户端显示全服账号登录二维码 | `dangomusic.admin`，仅玩家 |
+| `/minekumusic login status [netease\|qq\|kugou]` | 查看账号文件配置情况，不检查在线有效性 | `dangomusic.admin`，仅玩家 |
+| `/minekumusic login cancel [netease\|qq\|kugou]` | 取消自己的待完成扫码，不删除已有账号 | `dangomusic.admin`，仅玩家 |
 | `/minekumusic payment <交易ID> paid` / `cancel` | 原扣款 Paper / Folia 后端核对中断交易 | `dangomusic.admin` |
 
-以上命令也可将 `/minekumusic` 替换为 `/music` 或 `/kum`，两者使用相同的权限、Tab 补全和处理逻辑。`/dgm` 已移除。普通功能默认允许，管理权限在 Paper / Folia 默认给 OP，在 Velocity 需由代理端权限插件分配。控制台可以管理队列。
+以上命令也可将 `/minekumusic` 替换为 `/music` 或 `/kum`，两者使用相同的权限、Tab 补全和处理逻辑。`/dgm` 已移除。普通功能默认允许，管理权限在 Paper / Folia 默认给 OP，在 Velocity 需由代理端权限插件分配；Fabric 服务端默认要求 OP 等级达到 `admin-op-level`，安装 LuckPerms 时按上表节点判断。独立 Fabric 端不提供 `payment` 交易核对命令，控制台可以管理队列。
 
 Tab 补全按权限、大小写不敏感的前缀及参数位置过滤：`help` 补全可用子命令，`queue` 补全实际页码，`withdraw` 只补全自己的待播条目 ID，管理员的 `remove` 补全全部待播条目 ID，`vote` 可补全当前播放实例，`payment` 的最后一个参数补全 `paid` / `cancel`。`search`、`request` 补全音源，`login` 补全音源及 `status`、`cancel`。关键词和歌曲 ID 需自行填写，不会误补成在线玩家姓名。经济桥接后端只显示 `help`、`reload`、`payment`；Velocity 不处理后端的交易核对命令。
 

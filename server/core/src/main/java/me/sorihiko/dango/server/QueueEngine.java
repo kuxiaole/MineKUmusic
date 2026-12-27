@@ -55,8 +55,8 @@ public final class QueueEngine {
     }
     public void validateRequest(String id, MusicProtocol.SongRef song) {
         if (!subscribed(id)) throw new RuleException("Join the channel before requesting a song");
-        if (queue.size() >= queueLimit) throw new RuleException("The queue is full");
-        if (queue.stream().filter(e -> e.requesterId.equals(id)).count() >= playerLimit)
+        if (queueLimit >= 0 && queue.size() >= queueLimit) throw new RuleException("The queue is full");
+        if (playerLimit >= 0 && queue.stream().filter(e -> e.requesterId.equals(id)).count() >= playerLimit)
             throw new RuleException("Your pending-song limit has been reached");
         Long last = lastRequest.get(id);
         if (last != null && clock.getAsLong() - last < cooldownNanos) throw new RuleException("Please wait before requesting another song");
@@ -75,6 +75,36 @@ public final class QueueEngine {
         if (automatic()) skip();
         Entry entry = new Entry(track, id, name); entry.entryId = entryId; queue.add(entry);
         lastRequest.put(id, clock.getAsLong()); queueRevision = ++revision; return entry;
+    }
+    /** Batch requests validate the queue and cooldown once; per-player pending limits use the batch-limit setting instead. */
+    public void validateBatchRequest(String id) {
+        if (!subscribed(id)) throw new RuleException("Join the channel before requesting a song");
+        if (queueLimit >= 0 && queue.size() >= queueLimit) throw new RuleException("The queue is full");
+        Long last = lastRequest.get(id);
+        if (last != null && clock.getAsLong() - last < cooldownNanos) throw new RuleException("Please wait before requesting another song");
+    }
+    public int queueRoom() { return queueLimit < 0 ? Integer.MAX_VALUE - queue.size() : Math.max(0, queueLimit - queue.size()); }
+    public List<Entry> addBatch(String id, String name, List<Track> tracks, int limit) {
+        List<Entry> added = new ArrayList<>();
+        if (limit <= 0 || (queueLimit >= 0 && queue.size() >= queueLimit)) return added;
+        if (automatic()) skip();
+        int room = queueLimit < 0 ? limit : Math.min(limit, queueLimit - queue.size());
+        Set<MusicProtocol.SongRef> present = new HashSet<>();
+        if (current != null) present.add(current.track.ref());
+        for (Entry entry : queue) present.add(entry.track.ref());
+        for (Track track : tracks) {
+            if (added.size() >= room) break;
+            validateTrack(track);
+            if (!present.add(track.ref())) continue;
+            Entry entry = new Entry(track, id, name);
+            queue.add(entry);
+            added.add(entry);
+        }
+        if (!added.isEmpty()) {
+            lastRequest.put(id, clock.getAsLong());
+            queueRevision = ++revision;
+        }
+        return added;
     }
     public void remove(String id, String entryId, boolean admin) {
         if (!admin && !subscribed(id)) throw new RuleException("Join the channel before withdrawing a song");
@@ -148,6 +178,14 @@ public final class QueueEngine {
     public long queueRevision() { return queueRevision; }
     long historyRevision() { return historyRevision; }
     List<HistoryItem> history() { return Collections.unmodifiableList(history); }
+    /** Clears the channel play history without affecting the current song or pending queue. */
+    public int clearHistory() {
+        int count = history.size();
+        if (count == 0) return 0;
+        history.clear();
+        historyRevision = ++revision;
+        return count;
+    }
     long beforePageMs(int from) {
         long duration = 0;
         for (int i = 0; i < from; i++) duration += queue.get(i).track.durationMs;
@@ -186,7 +224,7 @@ public final class QueueEngine {
     public void restore(JsonObject saved) {
         // Validate the whole checkpoint before touching live state or trying another backup.
         JsonArray items = saved.getAsJsonArray("queue");
-        if (items == null || items.size() > 1000 || MusicProtocol.number(saved, "queueSize", items.size()) != items.size())
+        if (items == null || MusicProtocol.number(saved, "queueSize", items.size()) != items.size())
             throw new IllegalArgumentException("Invalid saved queue size");
         Set<String> ids = new HashSet<>();
         List<Entry> restored = new ArrayList<>();

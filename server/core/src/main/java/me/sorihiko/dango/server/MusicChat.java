@@ -33,6 +33,11 @@ public final class MusicChat {
         return notice(m, text.hoverEvent(HoverEvent.showText(detail))).append(Component.space())
                 .append(action(m, m.render("join.button"), "/minekumusic join", m.render("join.hover"), false));
     }
+    public static Component batchAnnouncement(MusicMessages m, String channel, String player, int count) {
+        Component text = m.render("request.batch-announcement", "channel", channel, "player", player, "count", count);
+        return notice(m, text).append(Component.space())
+                .append(action(m, m.render("join.button"), "/minekumusic join", m.render("join.hover"), false));
+    }
     public static List<Component> search(MusicServer.Peer peer, String query, String searchId, int page, List<Track> tracks, boolean hasNext) {
         return search(MusicMessages.defaults(), peer, query, searchId, page, tracks, hasNext);
     }
@@ -90,6 +95,9 @@ public final class MusicChat {
             Component next = page + 1 < pages ? action(m, m.render("search.next"), "/minekumusic history " + (page + 2), m.render("search.next-hover"), false)
                     : m.render("button.disabled", "label", m.render("search.next"));
             lines.add(Component.empty().append(previous).append(m.render("button.separator")).append(next));
+        }
+        if (peer.admin() && !peer.id().equals(MusicServer.console().id())) {
+            lines.add(action(m, m.render("history.clear"), "/minekumusic clearhistory", m.render("history.clear-hover"), false));
         }
         return List.copyOf(lines);
     }

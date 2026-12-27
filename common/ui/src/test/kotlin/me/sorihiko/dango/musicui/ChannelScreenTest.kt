@@ -90,7 +90,8 @@ class ChannelScreenTest {
         screen = DangoClient.newMusicScreen {}
     }
 
-    private fun welcome(history: Boolean = true, admin: Boolean = false) {
+    private fun welcome(history: Boolean = true, admin: Boolean = false, catalog: Boolean = false, batch: Boolean = false, batchLimit: Int = 10,
+                        sources: List<String> = listOf("netease", "qq")) {
         deliver("welcome") {
             addProperty("channelName", "MineKU Music")
             addProperty("playerId", "me")
@@ -99,7 +100,9 @@ class ChannelScreenTest {
             addProperty("admin", admin)
             addProperty("history", history)
             addProperty("accountSharing", true)
-            add("sources", MusicProtocol.GSON.toJsonTree(listOf("netease", "qq")))
+            if (catalog) addProperty("catalog", true)
+            if (batch) { addProperty("batchRequest", true); addProperty("batchLimit", batchLimit) }
+            add("sources", MusicProtocol.GSON.toJsonTree(sources))
         }
         ServerMusic.join()
         deliver("result", last("subscribe")) { addProperty("ok", true); addProperty("message", "Joined server music") }
@@ -107,15 +110,19 @@ class ChannelScreenTest {
         screen.render()
     }
 
-    private fun snapshot(generation: String = "1", busy: Boolean = false, expired: Boolean = false, revision: Int = 1) {
+    private fun snapshot(generation: String = "1", busy: Boolean = false, expired: Boolean = false, revision: Int = 1, kugou: String? = null) {
         deliver("snapshot") {
             addProperty("revision", revision)
             addProperty("listeners", 8)
-            add("accounts", MusicProtocol.GSON.toJsonTree(listOf(
+            val rows = mutableListOf(
                 mapOf("source" to "netease", "generation" to generation, "state" to if (expired) "invalid" else "valid",
                     "ownContribution" to true, "free" to !expired, "canRemove" to true, "canShare" to expired, "busy" to busy),
-                mapOf("source" to "qq", "generation" to "q", "state" to "missing", "canShare" to true)
-            )))
+                mapOf("source" to "qq", "generation" to "q", "state" to "missing", "canShare" to true))
+            if (kugou != null) rows += mapOf("source" to "kugou", "generation" to if (kugou == "missing") "" else "k",
+                "state" to kugou, "contributorName" to if (kugou == "valid") "Sharer" else "",
+                "ownContribution" to false, "canShare" to (kugou != "valid"), "canRemove" to (kugou == "valid"),
+                "free" to false, "busy" to busy)
+            add("accounts", MusicProtocol.GSON.toJsonTree(rows))
         }
     }
 
@@ -243,6 +250,59 @@ class ChannelScreenTest {
         assertEquals("夜曲", sent.last().getAsJsonObject("body")["query"].asString)
         click("全服队列")
         assertFalse(screen.textInputActive)
+    }
+
+    @Test fun catalogBrowsesChartsOpensPlaylistAndAddsWholePlaylist() {
+        welcome(catalog = true, batch = true)
+        click("搜索点歌")
+        assertTrue(visible("排行榜"))
+        assertTrue(visible("歌单"))
+        click("排行榜")
+        val catalogRequest = sent.last { it["type"].asString == "catalog" }
+        assertEquals("charts", catalogRequest.getAsJsonObject("body")["kind"].asString)
+        deliver("catalogResults", catalogRequest["requestId"].asString) {
+            addProperty("source", "netease"); addProperty("kind", "charts"); addProperty("page", 0); addProperty("hasNext", false)
+            add("items", MusicProtocol.GSON.toJsonTree(listOf(mapOf("id" to "101", "name" to "飙升榜", "coverUrl" to "", "trackCount" to 100, "group" to "官方榜"))))
+        }
+        screen.render()
+        assertTrue(visible("飙升榜"))
+        click("飙升榜")
+        val playlistRequest = sent.last { it["type"].asString == "playlist" }
+        assertEquals("101", playlistRequest.getAsJsonObject("body")["id"].asString)
+        deliver("playlistTracks", playlistRequest["requestId"].asString) {
+            addProperty("source", "netease"); addProperty("kind", "charts"); addProperty("id", "101")
+            addProperty("name", "飙升榜"); addProperty("coverUrl", ""); addProperty("trackCount", 2)
+            addProperty("page", 0); addProperty("hasNext", false)
+            add("tracks", MusicProtocol.GSON.toJsonTree(listOf(mapOf("id" to 101L, "source" to "netease", "nativeId" to "101",
+                "name" to "合成歌曲", "artists" to listOf("合成歌手"), "durationMs" to 180000L, "coverUrl" to ""))))
+        }
+        screen.render()
+        assertTrue(visible("合成歌曲"))
+        assertTrue(visible("整单加入"))
+        click("整单加入")
+        val batch = sent.last { it["type"].asString == "batchRequest" }
+        assertEquals("netease", batch.getAsJsonObject("body")["source"].asString)
+        assertEquals("101", batch.getAsJsonObject("body")["id"].asString)
+        deliver("result", batch["requestId"].asString) {
+            addProperty("ok", true); addProperty("message", "Playlist songs added to the queue")
+            addProperty("added", 2); addProperty("skipped", 0); addProperty("failed", 0)
+        }
+        screen.render()
+        assertFalse(ServerMusic.batchRequesting)
+        assertTrue(ServerMusic.requestFeedback.contains("2"))
+        assertTrue(visible("整单加入"))
+    }
+
+    @Test fun pastedPlaylistLinkOpensPlaylistFromSearchField() {
+        welcome(catalog = true)
+        click("搜索点歌")
+        "https://music.163.com/#/playlist?id=3778678".forEach { screen.keyTyped(it, Keys.NONE) }
+        screen.keyTyped('\r', Keys.RETURN)
+        val playlistRequest = sent.last { it["type"].asString == "playlist" }
+        val body = playlistRequest.getAsJsonObject("body")
+        assertEquals("netease", body["source"].asString)
+        assertEquals("playlists", body["kind"].asString)
+        assertEquals("3778678", body["id"].asString)
     }
 
     @Test fun accountButtonsStayReachableAndOldConfirmationExpires() {
@@ -443,6 +503,59 @@ class ChannelScreenTest {
         click("Stop sharing")
         click("Cancel")
         assertTrue(visible("Stop sharing"))
+    }
+
+    private fun snapshotWithAccounts(rows: List<Map<String, Any?>>, revision: Int = 2) {
+        deliver("snapshot") {
+            addProperty("revision", revision)
+            addProperty("listeners", 8)
+            add("accounts", MusicProtocol.GSON.toJsonTree(rows))
+        }
+    }
+
+    @Test fun kugouAccountOffersScanToShareForRegularPlayers() {
+        welcome(sources = listOf("netease", "qq", "kugou"))
+        snapshotWithAccounts(listOf(mapOf("source" to "kugou", "generation" to "", "state" to "missing",
+            "contributorName" to "", "ownContribution" to false, "canShare" to true,
+            "canRemove" to false, "free" to false, "busy" to false)))
+        screen.render()
+        click("音乐账号")
+        assertTrue(visible("酷狗音乐"))
+        assertTrue(visible("暂无共享会员"))
+        assertFalse(visible("服务器账号"))
+        click("扫码共享")
+        val request = sent.last { it["type"].asString == "contributeAccount" }
+        assertEquals("kugou", request.getAsJsonObject("body")["source"].asString)
+        assertEquals("", request.getAsJsonObject("body")["generation"].asString)
+        login("waiting", source = "kugou")
+        assertTrue(visible("共享音乐账号"))
+    }
+
+    @Test fun kugouSharedAccountShowsContributorAndHidesShareButton() {
+        welcome(sources = listOf("netease", "qq", "kugou"))
+        snapshotWithAccounts(listOf(mapOf("source" to "kugou", "generation" to "k", "state" to "valid",
+            "contributorName" to "Sharer", "ownContribution" to false, "canShare" to false,
+            "canRemove" to false, "free" to false, "busy" to false)))
+        screen.render()
+        click("音乐账号")
+        assertTrue(visible("酷狗音乐"))
+        assertTrue(canvas.labels.any { it.first.contains("Sharer") })
+        assertFalse(visible("扫码共享"))
+        assertFalse(visible("移除账号"))
+        assertFalse(sent.any { it["type"].asString == "contributeAccount" })
+    }
+
+    @Test fun kugouSourceIsSelectableAndReportsInvalidSharedLogin() {
+        welcome(sources = listOf("netease", "qq", "kugou"))
+        click("搜索点歌")
+        assertTrue(visible("酷狗"))
+        click("酷狗")
+        assertEquals(me.sorihiko.dango.music.MusicSource.KUGOU, ServerMusic.searchSource)
+        click("音乐账号")
+        login("invalid", source = "kugou")
+        assertTrue(visible("登录已失效"))
+        assertTrue(canvas.labels.any { it.first.contains("酷狗登录已失效") })
+        assertNull(canvas.qrBounds)
     }
 
     @Test fun playingChannelKeepsQueueAndVotingSeparate() {

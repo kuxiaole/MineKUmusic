@@ -9,19 +9,38 @@ import java.util.*;
 
 public record ServerConfig(String serverId, String channelName, int playerLimit, int queueLimit, int cooldownSeconds, int syncSeconds,
                            boolean requestFeeEnabled, BigDecimal requestFeeAmount, String currencyName,
-                           boolean economyBridgeOnly, String economyBridgeSecret, List<SongRef> idlePlaylist, int idleDelaySeconds) {
+                           boolean economyBridgeOnly, String economyBridgeSecret, List<SongRef> idlePlaylist, int idleDelaySeconds,
+                           int adminOpLevel, boolean batchRequestEnabled, boolean batchRequestAdminOnly, int batchRequestLimit) {
     public ServerConfig {
         idlePlaylist = List.copyOf(idlePlaylist);
     }
     public ServerConfig(String serverId, String channelName, int playerLimit, int queueLimit, int cooldownSeconds, int syncSeconds,
+                        boolean requestFeeEnabled, BigDecimal requestFeeAmount, String currencyName, boolean economyBridgeOnly, String economyBridgeSecret,
+                        List<SongRef> idlePlaylist, int idleDelaySeconds, int adminOpLevel) {
+        this(serverId, channelName, playerLimit, queueLimit, cooldownSeconds, syncSeconds, requestFeeEnabled, requestFeeAmount,
+                currencyName, economyBridgeOnly, economyBridgeSecret, idlePlaylist, idleDelaySeconds, adminOpLevel, true, false, 10);
+    }
+    public ServerConfig(String serverId, String channelName, int playerLimit, int queueLimit, int cooldownSeconds, int syncSeconds,
+                        boolean requestFeeEnabled, BigDecimal requestFeeAmount, String currencyName, boolean economyBridgeOnly, String economyBridgeSecret,
+                        List<SongRef> idlePlaylist, int idleDelaySeconds) {
+        this(serverId, channelName, playerLimit, queueLimit, cooldownSeconds, syncSeconds, requestFeeEnabled, requestFeeAmount,
+                currencyName, economyBridgeOnly, economyBridgeSecret, idlePlaylist, idleDelaySeconds, 2, true, false, 10);
+    }
+    public ServerConfig(String serverId, String channelName, int playerLimit, int queueLimit, int cooldownSeconds, int syncSeconds,
                         boolean requestFeeEnabled, BigDecimal requestFeeAmount, String currencyName, boolean economyBridgeOnly, String economyBridgeSecret) {
         this(serverId, channelName, playerLimit, queueLimit, cooldownSeconds, syncSeconds, requestFeeEnabled, requestFeeAmount,
-                currencyName, economyBridgeOnly, economyBridgeSecret, List.of(), 30);
+                currencyName, economyBridgeOnly, economyBridgeSecret, List.of(), 30, 2, true, false, 10);
     }
     public ServerConfig(String serverId, String channelName, int playerLimit, int queueLimit, int cooldownSeconds, int syncSeconds) {
-        this(serverId, channelName, playerLimit, queueLimit, cooldownSeconds, syncSeconds, false, new BigDecimal("10"), "KU\u5e01", false, "");
+        this(serverId, channelName, playerLimit, queueLimit, cooldownSeconds, syncSeconds, false, new BigDecimal("10"), "KU\u5e01", false, "", List.of(), 30, 2, true, false, 10);
     }
     public BigDecimal requestPrice() { return requestFeeEnabled ? requestFeeAmount : BigDecimal.ZERO; }
+    /** Platforms without an economy provider (Fabric) ignore paid-song and bridge options at runtime. */
+    public ServerConfig withoutPaidRequests() {
+        if (!requestFeeEnabled && !economyBridgeOnly && economyBridgeSecret.isEmpty()) return this;
+        return new ServerConfig(serverId, channelName, playerLimit, queueLimit, cooldownSeconds, syncSeconds, false, requestFeeAmount,
+                currencyName, false, "", idlePlaylist, idleDelaySeconds, adminOpLevel, batchRequestEnabled, batchRequestAdminOnly, batchRequestLimit);
+    }
     public static Path dataDirectory(Path preferred, String... legacyNames) {
         if (Files.isRegularFile(preferred.resolve("config.properties"))) return preferred;
         for (String legacyName : legacyNames) {
@@ -35,6 +54,10 @@ public record ServerConfig(String serverId, String channelName, int playerLimit,
         return load(directory, null);
     }
     public static ServerConfig load(Path directory, ServerConfig running) throws IOException {
+        return load(directory, running, true);
+    }
+    /** Loads configuration; when paidRequests is false, paid-song and economy-bridge settings are ignored. */
+    public static ServerConfig load(Path directory, ServerConfig running, boolean paidRequests) throws IOException {
         Files.createDirectories(directory);
         Path path = directory.resolve("config.properties");
         Properties p = new Properties();
@@ -54,10 +77,12 @@ public record ServerConfig(String serverId, String channelName, int playerLimit,
         if (currency.isEmpty() || currency.length() > 32 || currency.chars().anyMatch(Character::isISOControl))
             throw new IllegalArgumentException("currency-name must contain 1 to 32 visible characters");
         ServerConfig config = new ServerConfig(p.getProperty("server-id"), p.getProperty("channel-name"),
-                integer(p, "player-queue-limit", 1, 100), integer(p, "queue-limit", 1, 1000),
+                limit(p, "player-queue-limit", 1, 100), limit(p, "queue-limit", 1, 1000),
                 integer(p, "request-cooldown-seconds", 0, 3600), integer(p, "sync-seconds", 1, 10),
                 bool(p, "request-fee-enabled"), amount, currency, bool(p, "economy-bridge-only"), p.getProperty("economy-bridge-secret").strip(),
-                playlist(p.getProperty("idle-playlist")), integer(p, "idle-delay-seconds", 0, 3600));
+                playlist(p.getProperty("idle-playlist")), integer(p, "idle-delay-seconds", 0, 3600), integer(p, "admin-op-level", 1, 4),
+                bool(p, "batch-request-enabled"), bool(p, "batch-request-admin-only"), limit(p, "batch-request-limit", 1, 100));
+        if (!paidRequests) config = config.withoutPaidRequests();
         if (running != null) {
             List<String> restart = new ArrayList<>();
             if (!config.serverId.equals(running.serverId)) restart.add("server-id");
@@ -92,7 +117,7 @@ public record ServerConfig(String serverId, String channelName, int playerLimit,
                 if (!song.key().equals(entry.strip())) throw new IllegalArgumentException();
                 result.add(song);
             } catch (IllegalArgumentException invalid) {
-                throw new IllegalArgumentException("idle-playlist 第 " + (result.size() + 1) + " 项应为 netease:歌曲ID 或 qq:歌曲MID");
+                throw new IllegalArgumentException("idle-playlist 第 " + (result.size() + 1) + " 项应为 netease:歌曲ID、qq:歌曲MID 或 kugou:歌曲Hash");
             }
         }
         return result;
@@ -124,6 +149,11 @@ public record ServerConfig(String serverId, String channelName, int playerLimit,
     private static int integer(Properties p, String key, int min, int max) {
         int value = Integer.parseInt(p.getProperty(key));
         if (value < min || value > max) throw new IllegalArgumentException("Invalid config: " + key);
+        return value;
+    }
+    private static int limit(Properties p, String key, int min, int max) {
+        int value = Integer.parseInt(p.getProperty(key));
+        if (value != -1 && (value < min || value > max)) throw new IllegalArgumentException("Invalid config: " + key);
         return value;
     }
 }
