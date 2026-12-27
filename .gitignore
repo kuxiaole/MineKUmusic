@@ -20,6 +20,9 @@ qq-cookie.json
 *-cookie-*.tmp
 qq_session.json
 kugou_session.json
+kugou-account.json
+kugou-device.txt
+kugou-contribution.json
 config.properties
 messages.properties
 payments.json

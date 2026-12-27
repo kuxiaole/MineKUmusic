@@ -29,7 +29,7 @@
 
 只维护支持全服频道的客户端。1.20.1、1.21.1、1.21.10、1.21.11 仅支持个人音乐，已停止更新，仍可从 [v1.9.2](https://github.com/kuxiaole/MineKUmusic/releases/tag/v1.9.2) 下载。
 
-1. 从 [Releases](https://github.com/kuxiaole/MineKUmusic/releases/latest) 选择与游戏版本和加载器匹配的 **一个** 客户端 JAR。26.4.1 Fabric 对应 `MineKUmusic-1.9.6+26.4.1-fabric.jar`。若下载页没有对应文件，可[从源码构建](#从源码构建)。
+1. 从 [Releases](https://github.com/kuxiaole/MineKUmusic/releases/latest) 选择与游戏版本和加载器匹配的 **一个** 客户端 JAR。26.4.1 Fabric 对应 `MineKUmusic-1.9.7+26.4.1-fabric.jar`。若下载页没有对应文件，可[从源码构建](#从源码构建)。
 2. 关闭游戏，将 JAR 放进当前游戏实例的 `mods` 目录。Fabric 还需安装对应版本的 Fabric API。移除旧版 MineKUmusic 或 DangoMusic，避免重复加载。
 3. 启动游戏，按 <kbd>M</kbd> 打开播放器。26.x 客户端使用 Java 25。若按键冲突，可在游戏按键设置中改键。
 
@@ -73,7 +73,7 @@
 共享期间，**你在所共享的平台点歌免费**，其他平台仍按服务器设置计费。退出游戏不会自动撤回共享。要停止共享，请回到 **音乐账号**，点击 **撤回共享 → 确认撤回**。
 
 <details>
-<summary>查看网易云音乐和 QQ 音乐的账号管理界面</summary>
+<summary>查看音乐账号管理界面</summary>
 
 ![音乐账号页。网易云音乐显示由当前玩家共享，可撤回共享。QQ 音乐尚未配置，可扫码共享。](docs/screenshots/music-accounts.png)
 
@@ -101,14 +101,14 @@
 
 | 部署方式 | 安装文件 | 频道由谁管理 |
 | --- | --- | --- |
-| 独立 Paper 或 Folia | `MineKUmusic-server-1.9.6.jar` | 当前服务器 |
-| 独立 Fabric 26.4.1 服务端 | `MineKUmusic-server-1.9.6+26.4.1-fabric.jar`（需搭配 Fabric API `0.170.1+26.4.1`） | 当前服务器 |
-| Velocity 群组服 | `MineKUmusic-server-1.9.6-velocity.jar` | 代理统一管理队列和播放进度 |
+| 独立 Paper 或 Folia | `MineKUmusic-server-1.9.7.jar` | 当前服务器 |
+| 独立 Fabric 26.4.1 服务端 | `MineKUmusic-server-1.9.7+26.4.1-fabric.jar`（需搭配 Fabric API `0.170.1+26.4.1`） | 当前服务器 |
+| Velocity 群组服 | `MineKUmusic-server-1.9.7-velocity.jar` | 代理统一管理队列和播放进度 |
 
 独立服支持 Paper 26.1.2、26.2、26.3、26.4、Folia 26.1.2、26.2、26.3，以及 Fabric 26.4.1 服务端模组（放入服务端 `mods` 目录，数据位于 `config/minekumusic/`；权限使用 OP 等级 `admin-op-level`，安装 LuckPerms 时兼容 `dangomusic.*` 节点；点歌固定免费，不接 Vault）。Velocity 免费模式只需安装代理插件。开启收费时，每个后端还需安装服务端 JAR 并启用经济桥接，详见 [点歌收费与交易恢复](SERVER-MUSIC.md#点歌收费)。
 
 - **配置音源**　管理员在游戏内执行 `/music login netease`、`/music login qq` 或 `/music login kugou`，用对应 App 扫码确认。全服频道仅播放平台正常授权返回的完整 MP3，酷狗需要先登录服务器账号才能取得播放地址。详见 [音源与账号配置](SERVER-MUSIC.md#音源)。
-- **调整点歌规则**　在 `config.properties` 中设置队列上限、冷却时间、费用和整单点歌开关（`batch-request-enabled`、`batch-request-admin-only`、`batch-request-limit`）。收费默认关闭，启用时需配置 Vault 兼容的经济插件。查看 [配置示例](config.properties.example)。
+- **调整点歌规则**　在 `config.properties` 中设置队列上限、冷却时间、费用和整单点歌开关（`batch-request-enabled`、`batch-request-admin-only`、`batch-request-limit`）；队列及整单数量上限可设为 `-1` 表示不限制。收费默认关闭，启用时需配置 Vault 兼容的经济插件。查看 [配置示例](config.properties.example)。
 - **设置空闲歌单**　配置 `idle-playlist` 和 `idle-delay-seconds`。有听众且队列空闲时循环播放，玩家点歌成功后优先播放。详见 [空闲自动播放](SERVER-MUSIC.md#空闲自动播放)。
 - **管理频道**　参照 [消息示例](messages.properties.example) 修改 `messages.properties` 中的聊天文案和配色。用 `/music reload` 重载常用配置，用 `/music diagnose` 检查队列、账号和未决交易。群组服在代理端管理。
 - **使用统计**　Paper / Folia 后端（含经济桥接模式）和 Velocity 代理分别通过 bStats 统计插件版本、在线人数和运行环境等基础信息，不上报歌单、音乐账号或交易记录。要关闭统计，请在后端的 `plugins/bStats/config.yml` 中设置 `enabled: false`，在代理的 `plugins/bStats/config.txt` 中设置 `enabled=false`，再重启对应服务。每个开关对该服务上使用 bStats 的所有插件生效。
@@ -126,7 +126,7 @@ Windows 安装 JDK 25 后，在仓库根目录运行以下命令。可通过 `DA
 .\build-all.bat
 ```
 
-脚本只构建 [全服频道客户端](modern26/targets.txt) 和两款服务端插件，运行测试后在 `dist` 下生成 JAR、完整 ZIP 和 SHA-256 清单。依赖已缓存时可加 `-Offline`。`-PackageOnly` 只校验和打包已有产物。若本地已有包含旧客户端的同版本发行目录，用 `-Preview` 将结果写到 `dist/preview`，避免覆盖历史包。
+脚本只构建 [全服频道客户端](modern26/targets.txt)、两款服务端插件和 Fabric 服务端模组，运行测试后在 `dist` 下生成 JAR、完整 ZIP 和 SHA-256 清单。依赖已缓存时可加 `-Offline`。`-PackageOnly` 只校验和打包已有产物。若本地已有包含旧客户端的同版本发行目录，用 `-Preview` 将结果写到 `dist/preview`，避免覆盖历史包。
 
 Linux 或 macOS 可在仓库根目录使用 Java 25 构建指定的客户端和服务端。以下以 26.4.1 Fabric 为例。
 
@@ -136,7 +136,7 @@ cd modern26
 ./gradlew -p ../server build :common:sources:test :common:core:test :common:ui:test
 ```
 
-Windows 可将 `./gradlew` 换成 `.\gradlew.bat`。客户端输出在 `modern26/versions/<游戏版本>-<加载器>/build/libs`，服务端输出在 `server/build/libs`（Fabric 服务端模组为 `MineKUmusic-server-1.9.6+26.4.1-fabric.jar`）。带 `dev` 的 JAR 是中间产物。
+Windows 可将 `./gradlew` 换成 `.\gradlew.bat`。客户端输出在 `modern26/versions/<游戏版本>-<加载器>/build/libs`，服务端输出在 `server/build/libs`（Fabric 服务端模组为 `MineKUmusic-server-1.9.7+26.4.1-fabric.jar`）。带 `dev` 的 JAR 是中间产物。
 
 </details>
 

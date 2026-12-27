@@ -4,7 +4,7 @@
 
 本版本由 **小乐** 开发，基于 [Sorihiko / DangoMusic](https://github.com/Sorihiko/DangoMusic) 修改，服务端队列、点歌与代理接入参考 [Coloryr / AllMusic](https://github.com/Coloryr/AllMusic)。原有界面的 MuoniumPlayer 设计署名与第三方许可证也予以保留，详见 [CREDITS.md](CREDITS.md) 和客户端“设置 → 关于”。
 
-1.9.6 服务器插件使用 Paper 提供的 Bukkit 与调度器 API。同一个服务器 JAR 支持 Paper 26.1.2 / 26.2 / 26.3 / 26.4，以及 Folia 26.1.2 / 26.2 / 26.3。Paper 26.4 API 编译和服务端检查已通过，尚未在真实 26.4 服务器上运行验证。Folia 26.4 未验证。发行构建使用最低支持版本的 Folia API `26.1.2.build.8-stable` 和 Velocity API `4.3.0`。客户端依赖如下，Fabric 还需要安装相应的 Fabric API：
+1.9.7 服务器插件使用 Paper 提供的 Bukkit 与调度器 API。同一个服务器 JAR 支持 Paper 26.1.2 / 26.2 / 26.3 / 26.4，以及 Folia 26.1.2 / 26.2 / 26.3。Paper 26.4 API 编译和服务端检查已通过，尚未在真实 26.4 服务器上运行验证。Folia 26.4 未验证。发行构建使用最低支持版本的 Folia API `26.1.2.build.8-stable` 和 Velocity API `4.3.0`。客户端依赖如下，Fabric 还需要安装相应的 Fabric API：
 
 | Minecraft | Fabric Loader | Fabric API | NeoForge |
 | --- | --- | --- | --- |
@@ -22,13 +22,13 @@
 
 ### 独立 Paper / Folia
 
-1. 将 `MineKUmusic-server-1.9.6.jar` 放入 Paper 26.1.2 / 26.2 / 26.3 / 26.4，或 Folia 26.1.2 / 26.2 / 26.3 的 `plugins` 目录。
+1. 将 `MineKUmusic-server-1.9.7.jar` 放入 Paper 26.1.2 / 26.2 / 26.3 / 26.4，或 Folia 26.1.2 / 26.2 / 26.3 的 `plugins` 目录。
 2. 全新安装首次启动后，在 `plugins/MineKUmusic/config.properties` 调整频道名称和点歌规则，使用 `/minekumusic reload` 生效。升级安装按下文说明读取旧目录。
 3. 玩家根据上表安装与游戏版本和加载器匹配的客户端，在播放器左侧打开“全服音乐”，自行加入频道。
 
 ### 独立 Fabric 26.4.1 服务端
 
-1. 在 Minecraft 26.4.1 的 Fabric 服务端（Fabric Loader `0.20.1`）的 `mods` 目录放入两个 JAR：`MineKUmusic-server-1.9.6+26.4.1-fabric.jar` 和 Fabric API `0.170.1+26.4.1`。这是仅服务端模组，不需要装进玩家客户端。
+1. 在 Minecraft 26.4.1 的 Fabric 服务端（Fabric Loader `0.20.1`）的 `mods` 目录放入两个 JAR：`MineKUmusic-server-1.9.7+26.4.1-fabric.jar` 和 Fabric API `0.170.1+26.4.1`。这是仅服务端模组，不需要装进玩家客户端。
 2. 首次启动后，配置、消息、账号、队列等数据位于服务端根目录的 `config/minekumusic/`，与 Paper 的 `plugins/MineKUmusic/` 相同，可直接复用 `config.properties`、`messages.properties`、账号文件和 `queue.json`。
 3. 权限：普通功能默认所有玩家可用；管理命令需要 OP 权限等级不低于 `admin-op-level`（默认 2）。服务端安装 LuckPerms 时，优先按 `dangomusic.use`、`dangomusic.request`、`dangomusic.vote`、`dangomusic.admin` 节点判断，未定义的节点回退到默认规则 / OP 等级。支持 `/minekumusic`、`/music`、`/kum` 和相同的 Tab 补全。
 4. 独立 Fabric 端不包含 Vault 经济适配，点歌始终免费：`request-fee-enabled=true` 与 `economy-bridge-only=true` 会被忽略并在启动日志中警告，`reload` 后仍保持免费。音源扫码登录（`/music login netease|qq|kugou`）和玩家共享会员账号不受影响。
@@ -36,9 +36,9 @@
 
 ### Velocity 群组服
 
-1. 将 `MineKUmusic-server-1.9.6-velocity.jar` 放入 Velocity 4.3.0 的 `plugins` 目录。
+1. 将 `MineKUmusic-server-1.9.7-velocity.jar` 放入 Velocity 4.3.0 的 `plugins` 目录。
 2. 使用代理生成的插件数据目录中的 `config.properties` 配置全服频道。
-3. 免费模式下后端不用安装音乐插件。开启收费时，后端安装 `MineKUmusic-server-1.9.6.jar` 并设为经济桥接模式，步骤见下文。不要同时部署独立 Paper / Folia 音乐实例，队列、权限和播放时间全部由代理管理。
+3. 免费模式下后端不用安装音乐插件。开启收费时，后端安装 `MineKUmusic-server-1.9.7.jar` 并设为经济桥接模式，步骤见下文。不要同时部署独立 Paper / Folia 音乐实例，队列、权限和播放时间全部由代理管理。
 4. 保持客户端到同一代理的连接即可跨后端续播。切换到另一个代理地址属于重新连接。
 
 不需要额外开放音乐插件端口，不依赖 Firebase、Redis 或 AllMusic。玩家没有安装 MineKU Music 也可以正常进入服务器，但无法收听频道。
@@ -47,7 +47,7 @@
 
 ### 从旧版升级
 
-- 升级到 1.9.6 前，等正在核对的交易完成，停服并备份实际使用的完整插件数据目录。群组服同时替换 Velocity 和各收费后端的 JAR。旧 `payments.json` 自动读取，无需转换。新交易会写入 `payments.jsonl`，备份或迁移时务必同时保留两份文件（如存在）。1.8.4 之前的插件无法读取追加日志，产生新交易后不要直接降级或仅还原旧账本。
+- 升级到 1.9.7 前，等正在核对的交易完成，停服并备份实际使用的完整插件数据目录。群组服同时替换 Velocity 和各收费后端的 JAR。旧 `payments.json` 自动读取，无需转换。新交易会写入 `payments.jsonl`，备份或迁移时务必同时保留两份文件（如存在）。1.8.4 之前的插件无法读取追加日志，产生新交易后不要直接降级或仅还原旧账本。
 - 从 1.9.0 以前的版本升级时，插件自动补齐空闲歌单配置和聊天文案，保留旧队列。历史从升级后开始记录。播放器里的历史页和等待时间需要同时升级频道插件与客户端，旧服务端上会隐藏这两项。自动播放默认关闭。
 - 1.8.4 客户端与频道插件会自动协商精简同步和付款状态。旧客户端仍收取完整快照。升级两端后，重连到同一频道可找回本人的待处理交易，或服务端内存中最近一笔结果。已完成的结果最多缓存 30 分钟、总计 1024 位玩家，重启后以交易账本为准。
 - 1.7.3 修复全服频道退服后个人音乐自动播放，只需更新客户端；服务端协议和配置不变，1.7.2 插件可继续使用。
@@ -59,7 +59,7 @@
 - 1.6.9 新增点歌成功后的全服聊天公告与点击加入。请更新客户端，以及管理频道的独立 Paper / Folia / Velocity 插件后完整重启；群组服经济桥接后端无需为此功能增加配置。旧客户端仍可在全服音乐页面手动加入，点击公告会提示升级。升级会在 `messages.properties` 中补齐带中文注释的 `request.announcement`、`join.*` 和命令说明，保留已有自定义值。
 - 1.6.8 修复客户端 Java 25 的 C2 编译兼容规则加载，避免临时文件路径问题导致规则未生效却记录成功。只需替换客户端 JAR，服务端可继续使用 1.6.6 / 1.6.7；随包的 1.6.8 插件仅同步版本号。
 - 1.6.7 的改动为客户端界面翻译：修复“取消”“搜索”按钮，语言选项按当前界面语言显示，设置中的悬浮显示、三维歌词、时长单位，以及扫码登录和歌曲编号提示统一使用中文。此次修复只需替换客户端 JAR，服务端可继续使用 1.6.6；随包的 1.6.7 插件仅同步版本号。
-- 更新客户端前关闭游戏，替换旧 JAR，不要同时保留新旧版本。客户端文件格式为 `MineKUmusic-1.9.6+<游戏版本>-<加载器>.jar`，例如 `MineKUmusic-1.9.6+26.4-fabric.jar`。不支持费用确认的旧客户端在收费服务器会收到升级提示，不会直接扣款。
+- 更新客户端前关闭游戏，替换旧 JAR，不要同时保留新旧版本。客户端文件格式为 `MineKUmusic-1.9.7+<游戏版本>-<加载器>.jar`，例如 `MineKUmusic-1.9.7+26.4-fabric.jar`。不支持费用确认的旧客户端在收费服务器会收到升级提示，不会直接扣款。
 - 两种插件显示名称均为 `MineKUmusic`。Paper / Folia 全新安装使用 `plugins/MineKUmusic`；Velocity 内部插件 ID 保持小写 `minekumusic`，全新安装使用 `plugins/minekumusic`。
 - 若新目录没有 `config.properties`，Paper / Folia 按 `plugins/minekumusic`、`plugins/DangoMusic` 的顺序查找旧配置，Velocity 则查找 `plugins/dangomusic-server`；找到后继续使用对应旧目录。Cookie、队列、频道名称和 `server-id` 会一并保留，启动日志会显示实际读取目录。Windows 上仅大小写不同的目录通常视为同一目录。
 - 若新目录已有 `config.properties`，则以新目录为准。需要迁移时，停服后完整复制旧目录内容到新目录，保留 `server-id`。
@@ -176,7 +176,7 @@ JSON 使用 UTF-8，可带 BOM。`name`、`value` 必须为字符串；`domain`�
 
 - 排行榜和推荐歌单可以翻页打开，进入后像搜索结果一样逐首点击 `+` 点歌，仍需加入频道、符合权限并遵守原有队列、冷却和收费规则。
 - 在搜索框粘贴网易云、QQ 音乐或酷狗的歌单/排行榜链接，或直接输入纯数字歌单 ID，提交后会直接打开该歌单（裸 ID 按当前选中的音源和当前入口判断类型）。公开歌单可以这样打开；玩家自己的私人歌单不通过服务器读取。
-- 在歌单页点击“整单加入”会把该榜单/歌单开头的歌曲批量加入队列。整单添加只在免费点歌模式下可用：`request-fee-enabled=true` 或 `request-fee-amount` 大于 0 时按钮不显示，服务端也会拒绝。每次最多加入 `batch-request-limit` 首（设为 `-1` 时不限制数量，仍受歌单实际长度、队列剩余容量和协议上限约束），受整队队列剩余容量限制；不会占用“每位玩家待播数”名额；已播放或队列中已有的重复歌曲、解析失败或无法获取完整音频的歌曲会跳过。整单成功后只广播一次合并公告，并开始点歌冷却。
+- 在歌单页点击“整单加入”会把该榜单/歌单开头的歌曲批量加入队列。整单添加只在免费点歌模式下可用：`request-fee-enabled=true` 或 `request-fee-amount` 大于 0 时按钮不显示，服务端也会拒绝。每次最多加入 `batch-request-limit` 首（设为 `-1` 时不限制数量，仍受歌单实际长度、队列剩余容量和协议上限约束）；不会占用“每位玩家待播数”名额；已播放或队列中已有的重复歌曲、解析失败或无法获取完整音频的歌曲会跳过。整单成功后只广播一次合并公告，并开始点歌冷却。
 - 整单添加的权限由 `batch-request-enabled`（总开关）和 `batch-request-admin-only`（仅管理员）控制；普通玩家需要有点歌权限。服务端会先读取歌单候选曲目，再用服务器账号逐首校验音频，全部不可加入时返回错误提示。
 - 播放器里的推荐、排行榜和歌单详情页也支持直接推送：列表页使用标题旁的“推全服”按钮，推荐和排行榜的歌单卡片在悬停时显示左下角 `↑` 按钮。客户端只把当前可见歌单的歌曲引用（音源与歌曲 ID）发给服务端，服务端按同样的权限、免费模式、数量上限、去重和冷却规则解析并加入队列；被推歌单中的酷狗歌曲同样需要服务端已登录酷狗账号。推送同样不占用“每位玩家待播数”名额。
 
@@ -236,7 +236,7 @@ economy-bridge-only=false
 
 ### Velocity 群组服
 
-1. Velocity 安装 `MineKUmusic-server-1.9.6-velocity.jar`，配置费用、币名和 `economy-bridge-secret`。密钥至少 32 个字符，使用随机生成的值。
+1. Velocity 安装 `MineKUmusic-server-1.9.7-velocity.jar`，配置费用、币名和 `economy-bridge-secret`。密钥至少 32 个字符，使用随机生成的值。
 2. 在每个允许点歌的 Paper / Folia 后端安装对应版本的 MineKUmusic 服务器插件、Vault 接口插件和经济插件。后端设置如下：
 
 ```properties
@@ -318,9 +318,9 @@ request-fee-enabled=false
 | `/minekumusic history [页码]` | 查看最近播放记录，点击可重新点歌 | `dangomusic.use`，点歌还需 `dangomusic.request` |
 | `/minekumusic clearhistory` | 清空全服播放历史，不改变当前歌曲和待播队列 | `dangomusic.admin` |
 | `/minekumusic diagnose` | 查看频道、存档、交易和音源状态 | `dangomusic.admin` |
-| `/minekumusic search [netease\|qq] <关键词>` | 免费搜索，默认网易云；每页 10 首，点击点歌或翻页 | `dangomusic.use` |
+| `/minekumusic search [netease\|qq\|kugou] <关键词>` | 免费搜索，默认网易云；每页 10 首，点击点歌或翻页 | `dangomusic.use` |
 | `/minekumusic searchpage <页码>` | 查看最近一次聊天搜索的指定页；也可点击翻页按钮 | `dangomusic.use` |
-| `/minekumusic request [netease\|qq] <歌曲ID或MID>` | 点歌，默认网易云；需要已加入频道 | `dangomusic.request` |
+| `/minekumusic request [netease\|qq\|kugou] <歌曲ID、MID或Hash>` | 点歌，默认网易云；需要已加入频道 | `dangomusic.request` |
 | `/minekumusic withdraw <条目ID>` | 撤回自己的待播歌曲 | `dangomusic.use` |
 | `/minekumusic vote` | 投票切歌，需要已加入频道 | `dangomusic.vote` |
 | `/minekumusic skip` | 直接切歌 | `dangomusic.admin` |
@@ -328,9 +328,9 @@ request-fee-enabled=false
 | `/minekumusic remove <条目ID>` | 删除任意待播歌曲 | `dangomusic.admin` |
 | `/minekumusic clear` | 停止当前歌曲并清空队列 | `dangomusic.admin` |
 | `/minekumusic reload` | 热重载常用配置，保留队列及交易状态 | `dangomusic.admin` |
-| `/minekumusic login <netease\|qq>` | 在管理员客户端显示全服账号登录二维码 | `dangomusic.admin`，仅玩家 |
-| `/minekumusic login status [netease\|qq]` | 查看账号文件配置情况，不检查在线有效性 | `dangomusic.admin`，仅玩家 |
-| `/minekumusic login cancel [netease\|qq]` | 取消自己的待完成扫码，不删除已有账号 | `dangomusic.admin`，仅玩家 |
+| `/minekumusic login <netease\|qq\|kugou>` | 在管理员客户端显示全服账号登录二维码 | `dangomusic.admin`，仅玩家 |
+| `/minekumusic login status [netease\|qq\|kugou]` | 查看账号文件配置情况，不检查在线有效性 | `dangomusic.admin`，仅玩家 |
+| `/minekumusic login cancel [netease\|qq\|kugou]` | 取消自己的待完成扫码，不删除已有账号 | `dangomusic.admin`，仅玩家 |
 | `/minekumusic payment <交易ID> paid` / `cancel` | 原扣款 Paper / Folia 后端核对中断交易 | `dangomusic.admin` |
 
 以上命令也可将 `/minekumusic` 替换为 `/music` 或 `/kum`，两者使用相同的权限、Tab 补全和处理逻辑。`/dgm` 已移除。普通功能默认允许，管理权限在 Paper / Folia 默认给 OP，在 Velocity 需由代理端权限插件分配；Fabric 服务端默认要求 OP 等级达到 `admin-op-level`，安装 LuckPerms 时按上表节点判断。独立 Fabric 端不提供 `payment` 交易核对命令，控制台可以管理队列。
