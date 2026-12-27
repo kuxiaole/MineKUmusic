@@ -13,6 +13,8 @@ public interface MusicProvider extends AutoCloseable {
     record Playlist(String id, String name, String coverUrl, int trackCount, String group) {}
     record Catalog(List<Playlist> items, boolean hasNext) {}
     record PlaylistPage(String id, String name, String coverUrl, int trackCount, List<Track> tracks, boolean hasNext) {}
+    /** Resolved audio for a batch request; failed entries are counted instead of aborting the batch. */
+    record Resolution(List<Audio> resolved, int failed) {}
     default List<String> sources() { return List.of("netease"); }
     /** Whether catalog and playlist browsing is available for this source. */
     default boolean supportsCatalog(String source) { return false; }
@@ -36,6 +38,16 @@ public interface MusicProvider extends AutoCloseable {
     /** One page of a chart or playlist; pageSize is at most {@link MusicProtocol#PAGE_SIZE}. */
     default PlaylistPage playlist(String source, String kind, String id, int page, int pageSize) throws Exception {
         throw new UnsupportedOperationException("Music catalog is unavailable");
+    }
+    /** Providers can batch metadata and playback lookups; the default validates each song separately. */
+    default Resolution resolveBatch(List<SongRef> songs) {
+        List<Audio> resolved = new ArrayList<>();
+        int failed = 0;
+        for (SongRef song : songs) {
+            try { resolved.add(resolve(song)); }
+            catch (Exception ignored) { failed++; }
+        }
+        return new Resolution(resolved, failed);
     }
     /** First tracks of a chart or playlist for a batch request; limit is at most 100. */
     default List<Track> playlistTracks(String source, String kind, String id, int limit) throws Exception {

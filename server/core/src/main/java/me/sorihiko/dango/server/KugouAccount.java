@@ -15,8 +15,10 @@ import java.util.*;
 /** Server-side Kugou session saved after QR login, including device id and web login cookies. */
 final class KugouAccount {
     record Cookie(String name, String value, String domain, String path, long expires) {}
+    record Owner(String playerId, String playerName, String generation) {}
     private static final String FILE = "kugou-account.json";
     private static final String DEVICE_FILE = "kugou-device.txt";
+    private static final String OWNER_FILE = "kugou-contribution.json";
     private static final int MAX_FILE_BYTES = 256 * 1024;
     private final String userId, token, deviceId, nickname, fingerprint;
     private final List<Cookie> cookies;
@@ -85,6 +87,39 @@ final class KugouAccount {
         }
     }
     static boolean exists(Path directory) { return load(directory) != null; }
+    /** Snapshot state without exposing credentials: missing when absent, invalid when unreadable or incomplete. */
+    static String state(Path directory) {
+        if (!Files.isRegularFile(directory.resolve(FILE))) return "missing";
+        return load(directory) != null ? "valid" : "invalid";
+    }
+    /** Contributors can share whenever no usable account is active; admins can still replace one through /music login. */
+    static boolean canShare(Path directory) { return !"valid".equals(state(directory)); }
+    /** The player who shared the current account, invalidated when the account file changes. */
+    static Owner owner(Path directory) {
+        try {
+            Path file = directory.resolve(OWNER_FILE);
+            if (!Files.isRegularFile(file) || Files.size(file) > 16 * 1024) return null;
+            JsonObject root = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
+            String playerId = MusicProtocol.string(root, "playerId", "");
+            String playerName = MusicProtocol.string(root, "playerName", "");
+            String generation = MusicProtocol.string(root, "generation", "");
+            if (playerId.isEmpty() || !generation.equals(generation(directory))) return null;
+            return new Owner(playerId, playerName, generation);
+        } catch (Exception ignored) { return null; }
+    }
+    static void saveOwner(Path directory, String playerId, String playerName) throws IOException {
+        if (playerId == null || playerId.isEmpty()) throw new IOException("Invalid contributor");
+        JsonObject root = new JsonObject();
+        root.addProperty("playerId", playerId);
+        root.addProperty("playerName", playerName == null ? "" : playerName);
+        root.addProperty("generation", generation(directory));
+        StateFiles.write(directory.resolve(OWNER_FILE), root.toString());
+    }
+    static void clearOwner(Path directory) throws IOException { Files.deleteIfExists(directory.resolve(OWNER_FILE)); }
+    static void remove(Path directory) throws IOException {
+        Files.deleteIfExists(directory.resolve(OWNER_FILE));
+        Files.deleteIfExists(directory.resolve(FILE));
+    }
     static void save(Path directory, NativeAccount account) throws IOException {
         if (!"kugou".equals(account.getSource().getKey())) throw new IOException("Wrong Kugou login source");
         String userId = account.getUserId() == null ? "" : account.getUserId().strip();

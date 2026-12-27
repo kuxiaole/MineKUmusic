@@ -144,6 +144,23 @@ class NeteaseProviderTest {
         assertThrows(IllegalArgumentException.class, () -> provider.catalog("netease", "bad", 0));
     }
 
+    @Test void batchResolutionSharesDetailAndPlaybackRequestsAndSkipsUnplayable() throws Exception {
+        int before = cookies.size();
+        playback = """
+                {"code":200,"data":[
+                  {"id":101,"code":200,"url":"https://example.invalid/a.mp3","type":"mp3","freeTrialInfo":null},
+                  {"id":102,"code":200,"url":"https://example.invalid/b.flac","type":"flac","freeTrialInfo":null},
+                  {"id":103,"code":200,"url":"https://example.invalid/c.mp3","type":"mp3","freeTrialInfo":{"start":0,"end":30}}]}
+                """;
+        MusicProvider.Resolution result = provider.resolveBatch(List.of(
+                new MusicProtocol.SongRef("netease", "101"), new MusicProtocol.SongRef("netease", "102"),
+                new MusicProtocol.SongRef("netease", "103"), new MusicProtocol.SongRef("netease", "404")));
+        assertEquals(List.of(101L), result.resolved().stream().map(a -> a.track().id).toList());
+        assertEquals(3, result.failed());
+        assertEquals("[00:01.00]Synthetic lyrics", result.resolved().getFirst().lrc());
+        assertEquals(before + 3, cookies.size());
+    }
+
     @Test void unsupportedAudioFormatStillFailsClearly() throws Exception {
         playback = playback.replace("\"type\":\"mp3\"", "\"type\":\"flac\"");
         assertTrue(assertThrows(IllegalStateException.class, () -> provider.resolve(101)).getMessage().contains("complete MP3"));

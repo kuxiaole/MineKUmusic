@@ -110,15 +110,19 @@ class ChannelScreenTest {
         screen.render()
     }
 
-    private fun snapshot(generation: String = "1", busy: Boolean = false, expired: Boolean = false, revision: Int = 1) {
+    private fun snapshot(generation: String = "1", busy: Boolean = false, expired: Boolean = false, revision: Int = 1, kugou: String? = null) {
         deliver("snapshot") {
             addProperty("revision", revision)
             addProperty("listeners", 8)
-            add("accounts", MusicProtocol.GSON.toJsonTree(listOf(
+            val rows = mutableListOf(
                 mapOf("source" to "netease", "generation" to generation, "state" to if (expired) "invalid" else "valid",
                     "ownContribution" to true, "free" to !expired, "canRemove" to true, "canShare" to expired, "busy" to busy),
-                mapOf("source" to "qq", "generation" to "q", "state" to "missing", "canShare" to true)
-            )))
+                mapOf("source" to "qq", "generation" to "q", "state" to "missing", "canShare" to true))
+            if (kugou != null) rows += mapOf("source" to "kugou", "generation" to if (kugou == "missing") "" else "k",
+                "state" to kugou, "contributorName" to if (kugou == "valid") "Sharer" else "",
+                "ownContribution" to false, "canShare" to (kugou != "valid"), "canRemove" to (kugou == "valid"),
+                "free" to false, "busy" to busy)
+            add("accounts", MusicProtocol.GSON.toJsonTree(rows))
         }
     }
 
@@ -499,6 +503,46 @@ class ChannelScreenTest {
         click("Stop sharing")
         click("Cancel")
         assertTrue(visible("Stop sharing"))
+    }
+
+    private fun snapshotWithAccounts(rows: List<Map<String, Any?>>, revision: Int = 2) {
+        deliver("snapshot") {
+            addProperty("revision", revision)
+            addProperty("listeners", 8)
+            add("accounts", MusicProtocol.GSON.toJsonTree(rows))
+        }
+    }
+
+    @Test fun kugouAccountOffersScanToShareForRegularPlayers() {
+        welcome(sources = listOf("netease", "qq", "kugou"))
+        snapshotWithAccounts(listOf(mapOf("source" to "kugou", "generation" to "", "state" to "missing",
+            "contributorName" to "", "ownContribution" to false, "canShare" to true,
+            "canRemove" to false, "free" to false, "busy" to false)))
+        screen.render()
+        click("音乐账号")
+        assertTrue(visible("酷狗音乐"))
+        assertTrue(visible("暂无共享会员"))
+        assertFalse(visible("服务器账号"))
+        click("扫码共享")
+        val request = sent.last { it["type"].asString == "contributeAccount" }
+        assertEquals("kugou", request.getAsJsonObject("body")["source"].asString)
+        assertEquals("", request.getAsJsonObject("body")["generation"].asString)
+        login("waiting", source = "kugou")
+        assertTrue(visible("共享音乐账号"))
+    }
+
+    @Test fun kugouSharedAccountShowsContributorAndHidesShareButton() {
+        welcome(sources = listOf("netease", "qq", "kugou"))
+        snapshotWithAccounts(listOf(mapOf("source" to "kugou", "generation" to "k", "state" to "valid",
+            "contributorName" to "Sharer", "ownContribution" to false, "canShare" to false,
+            "canRemove" to false, "free" to false, "busy" to false)))
+        screen.render()
+        click("音乐账号")
+        assertTrue(visible("酷狗音乐"))
+        assertTrue(canvas.labels.any { it.first.contains("Sharer") })
+        assertFalse(visible("扫码共享"))
+        assertFalse(visible("移除账号"))
+        assertFalse(sent.any { it["type"].asString == "contributeAccount" })
     }
 
     @Test fun kugouSourceIsSelectableAndReportsInvalidSharedLogin() {

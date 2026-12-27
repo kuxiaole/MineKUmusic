@@ -2,6 +2,7 @@ package me.sorihiko.dango.server;
 
 import com.google.gson.*;
 import me.sorihiko.dango.protocol.MusicProtocol;
+import me.sorihiko.dango.protocol.MusicProtocol.SongRef;
 import me.sorihiko.dango.protocol.MusicProtocol.Track;
 import java.io.InputStream;
 import java.net.URI;
@@ -151,6 +152,16 @@ public final class NeteaseProvider implements MusicProvider {
     }
     private List<Track> songs(List<Long> ids, String cookie) throws Exception {
         if (ids.isEmpty()) return List.of();
+        Map<Long, Track> found = details(ids, cookie);
+        List<Track> ordered = new ArrayList<>();
+        for (long id : ids) {
+            Track track = found.get(id);
+            if (track != null) ordered.add(track);
+        }
+        return ordered;
+    }
+    private Map<Long, Track> details(List<Long> ids, String cookie) throws Exception {
+        if (ids.isEmpty()) return Map.of();
         JsonArray refs = new JsonArray();
         for (long id : ids) {
             JsonObject row = new JsonObject();
@@ -160,30 +171,31 @@ public final class NeteaseProvider implements MusicProvider {
         JsonObject response = get("/api/v3/song/detail?c=" + URLEncoder.encode(refs.toString(), StandardCharsets.UTF_8), cookie);
         JsonArray songs = response.getAsJsonArray("songs");
         if (songs == null) throw new IllegalStateException("Music catalog failed");
-        Map<Long, Track> found = new HashMap<>();
+        Map<Long, Track> found = new LinkedHashMap<>();
         for (JsonElement element : songs) {
             if (!element.isJsonObject()) continue;
             Track track = track(element.getAsJsonObject());
             if (track.id > 0 && !track.name.isBlank() && track.durationMs > 0) found.put(track.id, track);
         }
-        List<Track> ordered = new ArrayList<>();
-        for (long id : ids) {
-            Track track = found.get(id);
-            if (track != null) ordered.add(track);
-        }
-        return ordered;
+        return found;
     }
-    @Override public Audio resolve(long id) throws Exception {
-        if (id <= 0) throw new IllegalArgumentException("Invalid song ID");
-        String cookie = NeteaseCookie.load(directory);
-        JsonObject details = get("/api/song/detail?ids=%5B" + id + "%5D", cookie);
-        JsonArray songs = details.getAsJsonArray("songs");
-        if (songs == null || songs.isEmpty()) throw new IllegalStateException("Song not found");
-        Track track = track(songs.get(0).getAsJsonObject());
-        JsonObject playback = get("/api/song/enhance/player/url?ids=%5B" + id + "%5D&br=192000", cookie);
-        JsonArray data = playback.getAsJsonArray("data");
-        if (data == null || data.isEmpty()) throw unavailable(cookie);
-        JsonObject audio = data.get(0).getAsJsonObject();
+    private Map<Long, JsonObject> playback(List<Long> ids, String cookie) throws Exception {
+        if (ids.isEmpty()) return Map.of();
+        String list = "[" + String.join(",", ids.stream().map(String::valueOf).toList()) + "]";
+        JsonObject response = get("/api/song/enhance/player/url?ids=" + URLEncoder.encode(list, StandardCharsets.UTF_8) + "&br=192000", cookie);
+        JsonArray data = response.getAsJsonArray("data");
+        if (data == null) throw unavailable(cookie);
+        Map<Long, JsonObject> rows = new LinkedHashMap<>();
+        for (JsonElement element : data) {
+            if (!element.isJsonObject()) continue;
+            JsonObject row = element.getAsJsonObject();
+            long id = MusicProtocol.number(row, "id", 0);
+            if (id > 0) rows.put(id, row);
+        }
+        return rows;
+    }
+    private Audio audio(Track track, JsonObject audio, String cookie, boolean withLyrics) throws Exception {
+        if (audio == null) throw unavailable(cookie);
         String url = MusicProtocol.string(audio, "url", "");
         String type = MusicProtocol.string(audio, "type", "");
         boolean trial = audio.has("freeTrialInfo") && !audio.get("freeTrialInfo").isJsonNull();
@@ -195,11 +207,55 @@ public final class NeteaseProvider implements MusicProvider {
         if (!"https".equalsIgnoreCase(uri.getScheme()) && !"http".equalsIgnoreCase(uri.getScheme()))
             throw new IllegalStateException("Unsupported audio address");
         String lrc = "", yrc = "";
-        try {
-            JsonObject lyrics = get("/api/song/lyric?id=" + id + "&lv=-1&kv=-1&tv=-1&yv=-1", cookie);
-            lrc = lyric(lyrics, "lrc"); yrc = lyric(lyrics, "yrc");
-        } catch (Exception ignored) { /* Lyrics are optional; audio remains playable. */ }
+        if (withLyrics) {
+            try {
+                JsonObject lyrics = get("/api/song/lyric?id=" + track.id + "&lv=-1&kv=-1&tv=-1&yv=-1", cookie);
+                lrc = lyric(lyrics, "lrc"); yrc = lyric(lyrics, "yrc");
+            } catch (Exception ignored) { /* Lyrics are optional; audio remains playable. */ }
+        }
         return new Audio(track, url, lrc, yrc);
+    }
+    @Override public Audio resolve(long id) throws Exception {
+        if (id <= 0) throw new IllegalArgumentException("Invalid song ID");
+        String cookie = NeteaseCookie.load(directory);
+        Track track = details(List.of(id), cookie).get(id);
+        if (track == null) throw new IllegalStateException("Song not found");
+        return audio(track, playback(List.of(id), cookie).get(id), cookie, true);
+    }
+    @Override public Resolution resolveBatch(List<SongRef> songs) {
+        List<Audio> resolved = new ArrayList<>();
+        int failed = 0;
+        List<Long> ordered = new ArrayList<>();
+        for (SongRef song : songs) {
+            long id = 0;
+            try {
+                requireSource(song.source);
+                id = Long.parseLong(song.nativeId);
+                if (id <= 0) id = 0;
+            } catch (Exception ignored) { }
+            if (id <= 0) failed++;
+            ordered.add(id);
+        }
+        List<Long> ids = ordered.stream().filter(id -> id > 0).distinct().toList();
+        if (ids.isEmpty()) return new Resolution(resolved, failed);
+        try {
+            String cookie = NeteaseCookie.load(directory);
+            Map<Long, Track> found = details(ids, cookie);
+            Map<Long, JsonObject> playback = playback(ids, cookie);
+            boolean withLyrics = true;
+            for (long id : ordered) {
+                if (id <= 0) continue;
+                try {
+                    Track track = found.get(id);
+                    if (track == null) throw new IllegalStateException("Song not found");
+                    resolved.add(audio(track, playback.get(id), cookie, withLyrics));
+                    withLyrics = false;
+                } catch (Exception ignored) { failed++; }
+            }
+        } catch (Exception ignored) {
+            failed += (int) ordered.stream().filter(id -> id > 0).count();
+        }
+        return new Resolution(resolved, failed);
     }
     private static IllegalStateException loginRejected() {
         return new IllegalStateException("Server NetEase login expired or was rejected; update the server Cookie");

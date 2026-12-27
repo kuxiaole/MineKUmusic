@@ -273,22 +273,45 @@ public final class MusicServer implements AutoCloseable {
                 case "contributeAccount" -> {
                     if (!session.accountSharing || !session.serverLogin) throw new QueueEngine.RuleException("Update MineKU Music to share music accounts.");
                     String source = string(body, "source", "");
-                    if (!accounts.generation(source).equals(string(body, "generation", "")) || !accounts.canContribute(source))
-                        throw new QueueEngine.RuleException("The server music account has changed. Please refresh.");
-                    logins.start(new ServerLogins.Request(peer.id(), peer.name(), source, true, accounts.generation(source)));
+                    if ("kugou".equals(source)) {
+                        String generation = KugouAccount.generation(directory);
+                        if (!provider.sources().contains(source) || !generation.equals(string(body, "generation", "")) || !KugouAccount.canShare(directory))
+                            throw new QueueEngine.RuleException("The server music account has changed. Please refresh.");
+                        logins.start(new ServerLogins.Request(peer.id(), peer.name(), source, true, generation));
+                    } else {
+                        if (!accounts.generation(source).equals(string(body, "generation", "")) || !accounts.canContribute(source))
+                            throw new QueueEngine.RuleException("The server music account has changed. Please refresh.");
+                        logins.start(new ServerLogins.Request(peer.id(), peer.name(), source, true, accounts.generation(source)));
+                    }
                     result(peer, rid, true, "");
                 }
-                case "withdrawAccount" -> {
-                    if (!session.accountSharing) throw new QueueEngine.RuleException("Update MineKU Music to share music accounts.");
-                    String source = string(body, "source", "");
-                    CompletionStage<Void> removal = accounts.remove(peer.id(), peer.admin(), source, string(body, "generation", ""));
-                    logins.cancelSource(source); session.pending.add(rid);
-                    removal.whenComplete((ignored, failure) -> submit(() -> result(peer, rid, failure == null,
-                            failure == null ? "Music account sharing stopped." : reason(failure))));
-                }
+                case "withdrawAccount" -> withdrawAccount(peer, rid, session, string(body, "source", ""), string(body, "generation", ""));
                 default -> result(peer, rid, false, "Unknown music operation");
             }
         } catch (Exception e) { result(peer, rid, false, reason(e)); }
+    }
+    private void withdrawAccount(Peer peer, String rid, Session session, String source, String generation) {
+        if (!session.accountSharing) throw new QueueEngine.RuleException("Update MineKU Music to share music accounts.");
+        if (!"kugou".equals(source)) {
+            CompletionStage<Void> removal = accounts.remove(peer.id(), peer.admin(), source, generation);
+            logins.cancelSource(source); session.pending.add(rid);
+            removal.whenComplete((ignored, failure) -> submit(() -> result(peer, rid, failure == null,
+                    failure == null ? "Music account sharing stopped." : reason(failure))));
+            return;
+        }
+        if (!KugouAccount.generation(directory).equals(generation))
+            throw new QueueEngine.RuleException("The server music account has changed. Please refresh.");
+        KugouAccount.Owner owner = KugouAccount.owner(directory);
+        if (!peer.admin() && (owner == null || !owner.playerId().equals(peer.id().toString())))
+            throw new QueueEngine.RuleException("You can only withdraw your own shared music account.");
+        logins.cancelSource(source); session.pending.add(rid);
+        CompletableFuture.runAsync(() -> {
+            try { KugouAccount.remove(directory); }
+            catch (Exception e) { throw new CompletionException(e); }
+        }, disk).whenComplete((ignored, failure) -> submit(() -> {
+            accountsChanged();
+            result(peer, rid, failure == null, failure == null ? "Music account sharing stopped." : reason(failure));
+        }));
     }
     private void welcome(Peer peer, String rid) {
         JsonObject welcome = new JsonObject();
@@ -420,7 +443,7 @@ public final class MusicServer implements AutoCloseable {
             throw new QueueEngine.RuleException("The song request confirmation expired; please select the song again");
         session.quote = null;
         session.pending.add(rid);
-        CompletionStage<Void> check = contributor(peer, quote.song.source)
+        CompletionStage<Void> check = contributor(peer, quote.song.source) && !"kugou".equals(quote.song.source)
                 ? accounts.check(quote.song.source) : CompletableFuture.completedFuture(null);
         check.whenComplete((ignored, failure) -> submit(() -> {
             if (sessions.get(peer.id()) != session) return;
@@ -720,7 +743,13 @@ public final class MusicServer implements AutoCloseable {
         if (!"kugou".equals(request.source())) return accounts.accept(request, account, begin);
         try {
             if (!begin.getAsBoolean()) throw new CancellationException();
+            String generation = KugouAccount.generation(directory);
+            if (!generation.equals(request.generation()) || request.shared() && !KugouAccount.canShare(directory))
+                return CompletableFuture.failedFuture(new ServerAccounts.Failure("changed", "The server music account has changed. Please refresh."));
+            if (closed.get()) throw new CancellationException();
             KugouAccount.save(directory, account);
+            if (request.shared()) KugouAccount.saveOwner(directory, request.player().toString(), request.name());
+            else KugouAccount.clearOwner(directory);
             return CompletableFuture.completedFuture(null);
         } catch (Exception e) { return CompletableFuture.failedFuture(e); }
     }
@@ -728,9 +757,18 @@ public final class MusicServer implements AutoCloseable {
         return Set.of("netease", "qq").contains(source) ? accounts.audioGeneration(source) : provider.accountGeneration(source);
     }
     private String discount(Peer peer, String source) {
+        if ("kugou".equals(source)) {
+            KugouAccount.Owner owner = KugouAccount.owner(directory);
+            return owner != null && owner.playerId().equals(peer.id().toString()) && "valid".equals(KugouAccount.state(directory))
+                    ? owner.generation() : "";
+        }
         return Set.of("netease", "qq").contains(source) ? accounts.discount(peer.id(), source) : "";
     }
     private boolean contributor(Peer peer, String source) {
+        if ("kugou".equals(source)) {
+            KugouAccount.Owner owner = KugouAccount.owner(directory);
+            return owner != null && owner.playerId().equals(peer.id().toString());
+        }
         return Set.of("netease", "qq").contains(source) && accounts.contributor(peer.id(), source);
     }
     private void batchRequest(Peer peer, String rid, String source, String kind, String id) {
@@ -879,13 +917,14 @@ public final class MusicServer implements AutoCloseable {
         return value.toString();
     }
     private BatchResolved resolveBatch(List<SongRef> candidates) {
-        List<MusicProvider.Audio> resolved = new ArrayList<>();
-        int failed = 0;
-        for (SongRef candidate : candidates) {
-            try { resolved.add(resolve(candidate)); }
-            catch (Exception ignored) { failed++; }
+        try {
+            MusicProvider.Resolution result = provider.resolveBatch(candidates);
+            if (result == null || result.resolved() == null) throw new IllegalStateException("Music provider returned no batch result");
+            int missing = Math.max(0, candidates.size() - result.resolved().size() - result.failed());
+            return new BatchResolved(List.copyOf(result.resolved()), result.failed() + missing);
+        } catch (Exception e) {
+            return new BatchResolved(List.of(), candidates.size());
         }
-        return new BatchResolved(resolved, failed);
     }
     private void finishBatch(Peer peer, String rid, Session session, int skipped, Set<String> sources, String generation,
                              BatchResolved resolved, Throwable error, int failedSeed) {
@@ -1071,6 +1110,25 @@ public final class MusicServer implements AutoCloseable {
         Session session = sessions.get(id);
         if (session != null && session.accountSharing && (!session.compactSnapshots || session.accountsSent != accountRevision)) {
             JsonArray states = accounts.snapshot(id, session.peer.admin());
+            if (provider.sources().contains("kugou")) {
+                String generation = KugouAccount.generation(directory);
+                String state = KugouAccount.state(directory);
+                KugouAccount.Owner owner = KugouAccount.owner(directory);
+                boolean own = owner != null && owner.playerId().equals(id.toString());
+                boolean busy = logins.busy("kugou");
+                JsonObject kugou = new JsonObject();
+                kugou.addProperty("source", "kugou");
+                kugou.addProperty("generation", generation);
+                kugou.addProperty("state", state);
+                kugou.addProperty("contributorName", owner == null ? "" : owner.playerName());
+                kugou.addProperty("ownContribution", own);
+                kugou.addProperty("canShare", !busy && !"valid".equals(state));
+                kugou.addProperty("canRemove", !busy && !"missing".equals(state) && (session.peer.admin() || own));
+                kugou.addProperty("free", own && "valid".equals(state));
+                kugou.addProperty("graceRemainingMs", 0);
+                kugou.addProperty("busy", busy);
+                states.add(kugou);
+            }
             for (JsonElement item : states) {
                 JsonObject row = item.getAsJsonObject();
                 if (logins.busy(string(row, "source", ""))) { row.addProperty("busy", true); row.addProperty("canShare", false); }

@@ -46,8 +46,8 @@ internal class ChannelAccounts(private val ui: Ui) {
         val width = min(376f, (b.width - gap * (accounts.size - 1)) / accounts.size)
         val x = b.x + (b.width - (width * accounts.size + gap * (accounts.size - 1))) / 2f
         val y = b.y + (b.height - height - header) * 0.34f
-        if (!compact) ui.text(I18n.text("Shared memberships"), x, y + 5f, 21f, Theme.TEXT_PRIMARY, Theme.FONT_DISPLAY)
-        val benefit = I18n.text("While your shared membership is active, requests on that platform are free.")
+        if (!compact) ui.text(I18n.text("Music accounts"), x, y + 5f, 21f, Theme.TEXT_PRIMARY, Theme.FONT_DISPLAY)
+        val benefit = I18n.text("Scan to log in and share your music account with the whole server. Requests on that platform are free while shared.")
         ui.text(ui.trim(benefit, b.right - x, 12f), x, y + if (compact) 2f else 39f, 12f, Theme.TEXT_SECONDARY)
         accounts.forEachIndexed { index, account ->
             val card = LayoutBounds(x + index * (width + gap), y + header, width, height)

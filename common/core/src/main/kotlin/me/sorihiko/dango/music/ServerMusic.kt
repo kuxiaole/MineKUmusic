@@ -278,10 +278,10 @@ object ServerMusic {
                         if (pending[rid]?.first == "ping") pending.remove(rid)
                         return
                     }
-                    if (accountSharing && body.has("accounts")) accounts = body.getAsJsonArray("accounts")?.take(2)?.mapNotNull { item ->
+                    if (accountSharing && body.has("accounts")) accounts = body.getAsJsonArray("accounts")?.take(3)?.mapNotNull { item ->
                         val row = item.asJsonObject
                         val source = MusicProtocol.string(row, "source", "")
-                        if (source !in listOf("netease", "qq")) null else SharedAccount(source, MusicProtocol.string(row, "generation", ""),
+                        if (source !in listOf("netease", "qq", "kugou")) null else SharedAccount(source, MusicProtocol.string(row, "generation", ""),
                             MusicProtocol.string(row, "state", "checking"), MusicProtocol.string(row, "contributorName", "").take(64),
                             MusicProtocol.bool(row, "ownContribution", false), MusicProtocol.bool(row, "canShare", false),
                             MusicProtocol.bool(row, "canRemove", false), MusicProtocol.bool(row, "free", false),

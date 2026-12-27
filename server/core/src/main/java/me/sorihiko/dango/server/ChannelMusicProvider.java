@@ -60,6 +60,11 @@ public final class ChannelMusicProvider implements MusicProvider {
         QqApi.Search found = new QqApi(qqAccount(directory)).search(query, page, size);
         return new Search(found.getTracks().stream().map(ChannelMusicProvider::track).toList(), found.getHasNext());
     }
+    @Override public Resolution resolveBatch(List<SongRef> songs) {
+        if (!songs.isEmpty() && songs.stream().allMatch(song -> "netease".equals(song.source)))
+            return netease.resolveBatch(songs);
+        return MusicProvider.super.resolveBatch(songs);
+    }
     @Override public Audio resolve(SongRef song) throws Exception {
         if (song.source.equals("netease")) return netease.resolve(Long.parseLong(song.nativeId));
         if (KugouProvider.SOURCE.equals(song.source)) return kugou.resolve(song);
