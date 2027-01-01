@@ -153,7 +153,7 @@ class GameAudioOutput private constructor(
         }
     }
 
-    override fun close() = synchronized(lock) {
+    override fun close(): Unit = synchronized(lock) {
         if (closed) return
         closed = true
         running = false
@@ -226,6 +226,8 @@ private object AlContext {
             try {
                 return org.lwjgl.system.JNI.invokeP(fn)
             } catch (e: LinkageError) {
+                // Some launchers also lack the JNI entry point for the direct lookup.
+                return UNKNOWN
             }
         }
         return UNKNOWN

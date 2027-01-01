@@ -46,7 +46,7 @@ internal object PartyServer {
 
     /** 把 [path] 处换成 [value]（null 删掉），删空的对象也一起删掉，和数据库一样 */
     private fun write(path: List<String>, value: JsonElement?) {
-        root = (set(root, path, value) as? JsonObject) ?: JsonObject()
+        root = set(root, path, value) as? JsonObject ?: JsonObject()
     }
 
     private fun set(node: JsonElement?, path: List<String>, value: JsonElement?): JsonElement? {
@@ -158,7 +158,7 @@ internal object PartyServer {
                     if (data == null) reply.addProperty("status", 400)
                     else {
                         // 子项名字也可能是多级路径（"members/xxx/lastSeen"），每一项按自己的完整路径检查权限
-                        val targets = data.entrySet().map { (k, v) -> (path + segments(k)) to resolve(v, now) }
+                        val targets = data.entrySet().map { (k, v) -> path + segments(k) to resolve(v, now) }
                         if (targets.all { canWrite(uid, it.first, now) } && tryWrite(uid, path, { targets.forEach { (p, v) -> write(p, v) } }, now)) {
                             reply.add("value", data)
                             changed += path

@@ -18,7 +18,8 @@ class MusicCommandsTest {
             assertTrue(allowed(admin, "diagnose", mode));
             assertTrue(suggest(listener, mode, new String[]{"help", "diag"}, state).isEmpty());
         }
-        assertFalse(allowed(admin, "diagnose", Mode.BRIDGE)); assertFalse(allowed(admin, "history", Mode.BRIDGE));
+        assertFalse(allowed(admin, "diagnose", Mode.BRIDGE));
+        assertFalse(allowed(admin, "history", Mode.BRIDGE));
     }
 
     @Test void openMenuIsAPlayerOnlyCommandOnTheChannelHost() {

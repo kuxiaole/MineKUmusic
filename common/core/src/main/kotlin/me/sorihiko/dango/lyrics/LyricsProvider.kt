@@ -42,7 +42,7 @@ class Lyrics(rawLines: List<LyricLine>, val sourceName: String) {
         var hi = lines.size - 1
         var ans = -1
         while (lo <= hi) {
-            val mid = (lo + hi) ushr 1
+            val mid = lo + (hi - lo) / 2
             if (lines[mid].timeMs <= pos) {
                 ans = mid
                 lo = mid + 1

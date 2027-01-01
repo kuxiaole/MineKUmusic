@@ -112,7 +112,7 @@ internal class TracksPage(private val screen: MusicScreen) {
         Page.PLAYLIST -> {
             val p = ScreenState.opened
             // 私人 FM 正在放时显示真正的队列（放着放着会接上新歌）
-            (p?.name ?: "") to (if (p == null) null else if (p.id == NeteaseApi.FM_ID && MusicPlayer.radio != null) MusicPlayer.queue else Library.tracks(p.id))
+            (p?.name ?: "") to if (p == null) null else if (p.id == NeteaseApi.FM_ID && MusicPlayer.radio != null) MusicPlayer.queue else Library.tracks(p.id)
         }
         else -> "" to null
     }
@@ -338,7 +338,7 @@ internal class TracksPage(private val screen: MusicScreen) {
             ctx.drawShape(pb, ShapeStyle(if (ui.hover(pb)) RED.copy(a = 0.85f) else RED, 15f))
             ui.icon("▶", pb.x + 17f, pb.y + 15f, 11f, Theme.TEXT_PRIMARY)
             ui.text(label, pb.x + 30f, pb.y + 9f, 12f, Theme.TEXT_PRIMARY, Theme.FONT_SEMIBOLD)
-            ui.hits += pb to { ServerMusic.playPersonal(tracks, if (MusicPlayer.shuffle && radio() == null) (tracks.indices).random() else 0, radio()) }
+            ui.hits += pb to { ServerMusic.playPersonal(tracks, if (MusicPlayer.shuffle && radio() == null) tracks.indices.random() else 0, radio()) }
             if (headerH < 100f) headerH = 92f
         }
 
@@ -351,7 +351,7 @@ internal class TracksPage(private val screen: MusicScreen) {
         if (ui.hover(if (coverView) half else other)) ui.card(if (coverView) half else other, Theme.CARD_HOVER, 13f)
         val pill = viewPill.tick(if (coverView) 1f else 0f)
         val stretch = min(14f, abs(viewPill.v) * 5f)
-        val px = seg.x + pill.coerceIn(-0.06f, 1.06f) * half.width - (if (viewPill.v > 0f) stretch else 0f)
+        val px = seg.x + pill.coerceIn(-0.06f, 1.06f) * half.width - if (viewPill.v > 0f) stretch else 0f
         ctx.drawShape(LayoutBounds(px, seg.y, half.width + stretch, seg.height), ShapeStyle(RED, 13f))
         val on = pill.coerceIn(0f, 1f)
         ui.text(I18n.text("List"), half.x + (half.width - ui.width(I18n.text("List"), 12f, Theme.FONT_MEDIUM)) / 2f, half.y + 8f, 12f,
@@ -401,7 +401,7 @@ internal class TracksPage(private val screen: MusicScreen) {
         val caret = if (filterFocused && caretVisible()) "|" else ""
         val placeholder = filterText.isEmpty() && !filterFocused
         var shownText = if (placeholder) I18n.text("Filter this list...") else filterText + caret
-        val maxW = filterRect.width - 30f - (if (filterText.isNotEmpty()) 18f else 0f)
+        val maxW = filterRect.width - 30f - if (filterText.isNotEmpty()) 18f else 0f
         while (shownText.length > 1 && ui.width(shownText, 11f) > maxW) shownText = shownText.substring(1)
         ui.text(shownText, filterRect.x + 26f, filterRect.y + 8f, 11f, if (placeholder) Theme.TEXT_TERTIARY else Theme.TEXT_PRIMARY)
         ui.hits += filterRect to {
@@ -457,7 +457,7 @@ internal class TracksPage(private val screen: MusicScreen) {
         val rows = listRows
         if (sbTotal <= rows || track.height <= 0f) return
         val th = thumbOf(track, sbTotal, rows)
-        val frac = ((y - sbGrab) - track.y) / max(1f, track.height - th.height)
+        val frac = (y - sbGrab - track.y) / max(1f, track.height - th.height)
         scroll = (frac.coerceIn(0f, 1f) * (sbTotal - rows)).toInt()
     }
 
@@ -568,8 +568,10 @@ internal class TracksPage(private val screen: MusicScreen) {
                 val play = { selPress.v -= 6f; playFrom(all, i) }
                 ui.hits += hb to play
                 ui.rightHits += hb to {
-                    screen.trackMenu.openFor(t, ui.mx.toFloat(), ui.my.toFloat(), play, ScreenState.page == Page.QUEUE,
-                        if (linkable) ({ screen.openAlbum(t) }) else null)
+                    val openAlbum: (() -> Unit)? = if (linkable) {
+                        { screen.openAlbum(t) }
+                    } else null
+                    screen.trackMenu.openFor(t, ui.mx.toFloat(), ui.my.toFloat(), play, ScreenState.page == Page.QUEUE, openAlbum)
                 }
             }
         }

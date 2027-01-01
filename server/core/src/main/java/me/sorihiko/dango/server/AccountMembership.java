@@ -42,7 +42,8 @@ final class AccountMembership {
                 if (user.isEmpty()) return Result.invalid();
                 String cookie = String.join("; ", account.getCookies().getCookieStore().getCookies().stream()
                         .filter(c -> !c.hasExpired()).map(c -> c.getName() + "=" + c.getValue()).toList());
-                JsonObject params = new JsonObject(); params.addProperty("userId", user);
+                JsonObject params = new JsonObject();
+                params.addProperty("userId", user);
                 params.addProperty("csrf_token", CookieValues.cookie(account.getCookies(), "__csrf"));
                 var reply = NeteaseWeb.INSTANCE.weapi("https://music.163.com/weapi/music-vip-membership/client/vip/info", params.toString(), cookie);
                 if (reply == null) return Result.temporary();
@@ -100,15 +101,27 @@ final class AccountMembership {
     private JsonObject qqCall(NativeAccount account, String module, String method, boolean web) {
         String key = CookieValues.cookie(account.getCookies(), "qqmusic_key");
         JsonObject comm = new JsonObject();
-        comm.addProperty("ct", web ? 24 : 19); comm.addProperty("cv", web ? 0 : 2201); comm.addProperty("uin", account.getUserId());
-        comm.addProperty("authst", key); comm.addProperty("g_tk", CookieValues.hash33(key)); comm.addProperty("tmeLoginType", account.getLoginType());
+        comm.addProperty("ct", web ? 24 : 19);
+        comm.addProperty("cv", web ? 0 : 2201);
+        comm.addProperty("uin", account.getUserId());
+        comm.addProperty("authst", key);
+        comm.addProperty("g_tk", CookieValues.hash33(key));
+        comm.addProperty("tmeLoginType", account.getLoginType());
         JsonObject params = new JsonObject();
         if (web) {
-            comm.addProperty("platform", "yqq"); comm.addProperty("tmeAppID", "qqmusic");
-            JsonArray ids = new JsonArray(); ids.add(account.getUserId()); params.add("uin_list", ids);
+            comm.addProperty("platform", "yqq");
+            comm.addProperty("tmeAppID", "qqmusic");
+            JsonArray ids = new JsonArray();
+            ids.add(account.getUserId());
+            params.add("uin_list", ids);
         }
-        JsonObject block = new JsonObject(); block.addProperty("module", module); block.addProperty("method", method); block.add("param", params);
-        JsonObject request = new JsonObject(); request.add("comm", comm); request.add("req_0", block);
+        JsonObject block = new JsonObject();
+        block.addProperty("module", module);
+        block.addProperty("method", method);
+        block.add("param", params);
+        JsonObject request = new JsonObject();
+        request.add("comm", comm);
+        request.add("req_0", block);
         String phase = "QQ Music membership phase=" + method;
         int http = 0;
         try {

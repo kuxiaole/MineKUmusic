@@ -724,7 +724,7 @@ class MusicScreen(
         val foot = I18n.message(ServerMusic.requestFeedback.ifEmpty { Library.status })
         // 提示文字放在播放栏上面，不被它挡住
         if (foot.isNotEmpty()) ui.text(ui.trim(foot, area.width, 10f, Theme.FONT_SEMIBOLD), area.x, area.bottom - ui.bottomInset - 13f, 10f, RED, Theme.FONT_SEMIBOLD)
-        val body = LayoutBounds(area.x, area.y, area.width, area.height - (if (foot.isNotEmpty()) 18f else 4f))
+        val body = LayoutBounds(area.x, area.y, area.width, area.height - if (foot.isNotEmpty()) 18f else 4f)
         // 滚轮区域：哪一页画了，哪一页才有
         grid.area = LayoutBounds()
         home.area = LayoutBounds()
@@ -771,7 +771,7 @@ class MusicScreen(
             else -> if (s.page == Page.PLAYLIST && s.libraryMode) {
                 // "歌单"页：左边一列自己的歌单（只到胶囊上面），右边是选中歌单的歌
                 val railW = min(224f, body.width * 0.3f)
-                rail.draw(LayoutBounds(body.x, body.y, railW, cap.y - 12f - body.y - (if (foot.isNotEmpty()) 20f else 0f)))
+                rail.draw(LayoutBounds(body.x, body.y, railW, cap.y - 12f - body.y - if (foot.isNotEmpty()) 20f else 0f))
                 val right = LayoutBounds(body.x + railW + 18f, body.y, body.width - railW - 18f, body.height)
                 if (s.opened != null) tracks.draw(right)
                 else ui.text(I18n.text("Pick a playlist on the left"), right.x + 4f, right.y + 8f, 12f, Theme.TEXT_TERTIARY)
@@ -897,7 +897,7 @@ class MusicScreen(
         val lx = (x / ui.scale).toInt()
         val ly = (y / ui.scale).toInt()
         // 按住 Ctrl 滚得快十倍
-        val step = (if (wheel > 0) -3 else 3) * (if (platform.ctrlDown) 10 else 1)
+        val step = (if (wheel > 0) -3 else 3) * if (platform.ctrlDown) 10 else 1
         // 右键菜单：在选歌单那一页上翻歌单；别的地方滚动就关掉菜单（下面照常滚）
         if (trackMenu.scroll(wheel, lx, ly)) return
         when {

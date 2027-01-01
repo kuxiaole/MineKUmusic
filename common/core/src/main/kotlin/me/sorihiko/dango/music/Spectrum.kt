@@ -94,7 +94,8 @@ object Spectrum {
 
     /** 对攒好的 N 个采样做一次 FFT，按段取峰值，记成一帧 */
     private fun analyse() {
-        val full = (N / 4f) * (N / 4f)   // 满幅正弦波加窗后的能量
+        val amplitude = N / 4f
+        val full = amplitude * amplitude   // 满幅正弦波加窗后的能量
         for (i in 0 until N) {
             re[rev[i]] = acc[i] * window[i]
             im[rev[i]] = 0f

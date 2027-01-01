@@ -112,7 +112,7 @@ internal class HomeBackdrop(private val ui: Ui) {
 
         // 镜头每帧都走（没有歌词时鼓点给的速度也要衰减掉，不然下一句一来就被甩出去）
         val life = min(1f, (now - camAt) / 9000f)
-        camVz += ((1f + driftZ * life + sin(now / 1900f) * 0.015f) - camZ) * 9f * dt
+        camVz += (1f + driftZ * life + sin(now / 1900f) * 0.015f - camZ) * 9f * dt
         camVx += (driftX * life - camX) * 10f * dt
         camVy += (driftY * life - camY) * 10f * dt
         val camDamp = 0.02f.pow(dt)
@@ -153,7 +153,7 @@ internal class HomeBackdrop(private val ui: Ui) {
         val ch = FLOATERS[rnd.nextInt(FLOATERS.size)]
         // 在焦点深度上的字最清楚，离焦点越远越淡
         val focus = (1f - abs(z - FOCUS) * 1.4f).coerceAtLeast(0f)
-        val alpha = (0.05f + 0.13f * focus) * (if (red) 1.3f else 1f)
+        val alpha = (0.05f + 0.13f * focus) * if (red) 1.3f else 1f
         val g = Glyph(ch, z, size, ui.width(ch, size, Theme.FONT_SEMIBOLD), alpha, red,
             rnd.nextFloat() * w, if (anywhere) rnd.nextFloat() * h else h + size)
         g.vx = (rnd.nextFloat() - 0.5f) * 6f
@@ -259,8 +259,8 @@ internal class HomeBackdrop(private val ui: Ui) {
 
         // 排在播放台左边或右边的空地里：两边都够宽就一句左一句右，只有一边够宽就放那边，都不够才用整个背景
         val ko = keepOut
-        val left = if (ko != null) 10f to (ko.x - BAND_GAP) else null
-        val right = if (ko != null) (ko.right + BAND_GAP) to (w - 10f) else null
+        val left = if (ko != null) 10f to ko.x - BAND_GAP else null
+        val right = if (ko != null) ko.right + BAND_GAP to w - 10f else null
         fun roomy(b: Pair<Float, Float>?) = b != null && b.second - b.first >= MIN_BAND
         val band = when {
             roomy(left) && roomy(right) -> {
@@ -269,7 +269,7 @@ internal class HomeBackdrop(private val ui: Ui) {
             }
             roomy(left) -> left!!
             roomy(right) -> right!!
-            else -> (w * 0.07f) to (w * 0.93f)
+            else -> w * 0.07f to w * 0.93f
         }
         val bx = band.first
         val bw = band.second - band.first
@@ -289,7 +289,7 @@ internal class HomeBackdrop(private val ui: Ui) {
             if (p.isBlank()) null else {
                 val font = if (en[i]) Theme.FONT_REGULAR else Theme.FONT_SEMIBOLD
                 val str = if (en[i]) p.lowercase() else p
-                var size = (base * jitter[i] * (if (en[i]) 0.62f else 1f)).roundToInt().toFloat()
+                var size = (base * jitter[i] * if (en[i]) 0.62f else 1f).roundToInt().toFloat()
                 var tw = ui.width(str, size, font)
                 // 一个词比这一边还宽：单独缩小
                 if (tw > bw * 0.96f) {
@@ -322,7 +322,7 @@ internal class HomeBackdrop(private val ui: Ui) {
                 if (p == null) continue
                 val c = n / perCol
                 val x = bx + bw / 2f + (c - (cols - 1) / 2f) * base * 1.35f
-                placed += Triple(p, x, y0 + (n % perCol) * step)
+                placed += Triple(p, x, y0 + n % perCol * step)
                 n++
             }
         } else {
@@ -378,7 +378,7 @@ internal class HomeBackdrop(private val ui: Ui) {
                     val p = ps[i]
                     if (p != null) {
                         val f = (u + a / 2f - bx) / max(1f, bw)
-                        val y = ly + (if (shape == "stair") (f - 0.5f) * base * 0.5f else (r.nextFloat() - 0.5f) * base * 0.12f)
+                        val y = ly + if (shape == "stair") (f - 0.5f) * base * 0.5f else (r.nextFloat() - 0.5f) * base * 0.12f
                         placed += Triple(p, u + a / 2f, y)
                     }
                     u += a

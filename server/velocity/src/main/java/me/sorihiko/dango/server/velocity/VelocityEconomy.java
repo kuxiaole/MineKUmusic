@@ -17,7 +17,9 @@ final class VelocityEconomy implements EconomyService {
     private final Set<ScheduledTask> tasks = ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
     VelocityEconomy(ProxyServer proxy, Object plugin, String secret) {
-        this.proxy = proxy; this.plugin = plugin; wire = new EconomyWire(secret);
+        this.proxy = proxy;
+        this.plugin = plugin;
+        wire = new EconomyWire(secret);
     }
     @Override public String route(UUID player) {
         return proxy.getPlayer(player).flatMap(Player::getCurrentServer).map(c -> c.getServerInfo().getName())
@@ -31,7 +33,11 @@ final class VelocityEconomy implements EconomyService {
         ScheduledTask timeout = proxy.getScheduler().buildTask(plugin, () -> request.result.complete(Result.pending(
                 "The payment backend did not return a receipt; check its economy bridge configuration"))).delay(8, TimeUnit.SECONDS).schedule();
         tasks.add(timeout);
-        request.result.whenComplete((result, error) -> { pending.remove(payment.id(), request); timeout.cancel(); tasks.remove(timeout); });
+        request.result.whenComplete((result, error) -> {
+            pending.remove(payment.id(), request);
+            timeout.cancel();
+            tasks.remove(timeout);
+        });
         byte[] payload = wire.encode(new EconomyWire.Message("charge", payment, null));
         boolean sent = proxy.getServer(payment.backend()).map(server -> server.sendPluginMessage(CHANNEL, payload)).orElse(false);
         if (!sent) request.result.complete(Result.pending("The payment backend has no plugin-message connection; waiting to check the transaction"));
@@ -48,7 +54,10 @@ final class VelocityEconomy implements EconomyService {
         } catch (IllegalArgumentException error) { return error.getMessage(); }
     }
     @Override public synchronized void close() {
-        closed = true; pending.values().forEach(p -> p.result.complete(Result.pending())); pending.clear();
-        tasks.forEach(ScheduledTask::cancel); tasks.clear();
+        closed = true;
+        pending.values().forEach(p -> p.result.complete(Result.pending()));
+        pending.clear();
+        tasks.forEach(ScheduledTask::cancel);
+        tasks.clear();
     }
 }

@@ -50,7 +50,8 @@ public class DangoMusicNeoForge {
         ServerConnectionTracker.tick(ready, bytes -> {
             var current = Minecraft.getInstance().getConnection();
             if (current == null || !NetworkRegistry.hasChannel(current, ServerMusicPayload.TYPE.id())) return false;
-            current.send(new ServerboundCustomPayloadPacket(new ServerMusicPayload(bytes))); return true;
+            current.send(new ServerboundCustomPayloadPacket(new ServerMusicPayload(bytes)));
+            return true;
         });
         ModernDango.tick();
     }

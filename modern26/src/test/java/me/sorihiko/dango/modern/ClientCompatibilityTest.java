@@ -22,12 +22,14 @@ public class ClientCompatibilityTest {
     public void payloadCodecPreservesTheServerPluginWireFormat() throws Exception {
         Class<?> payload = Class.forName("me.sorihiko.dango." + loader + ".ServerMusicPayload");
         var codec = (StreamCodec<RegistryFriendlyByteBuf, Object>) payload.getField("CODEC").get(null);
-        JsonObject body = new JsonObject(); body.addProperty("chatJoin", true);
+        JsonObject body = new JsonObject();
+        body.addProperty("chatJoin", true);
         byte[] frame = MusicProtocol.frames(MusicProtocol.message("hello", "synthetic-compatibility-request", body)).getFirst();
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
             codec.encode(buffer, payload.getConstructor(byte[].class).newInstance((Object) frame));
-            byte[] encoded = new byte[buffer.readableBytes()]; buffer.getBytes(0, encoded);
+            byte[] encoded = new byte[buffer.readableBytes()];
+            buffer.getBytes(0, encoded);
             assertArrayEquals("Plugin messages must not acquire a loader-specific length prefix", frame, encoded);
             assertArrayEquals(frame, (byte[]) payload.getMethod("bytes").invoke(codec.decode(buffer)));
             assertEquals(0, buffer.readableBytes());
@@ -151,7 +153,9 @@ public class ClientCompatibilityTest {
     private static ClassNode bytecode(String name) throws Exception {
         try (InputStream input = ClientCompatibilityTest.class.getClassLoader().getResourceAsStream(name + ".class")) {
             assertNotNull("Missing class: " + name, input);
-            ClassNode node = new ClassNode(); new ClassReader(input).accept(node, 0); return node;
+            ClassNode node = new ClassNode();
+            new ClassReader(input).accept(node, 0);
+            return node;
         }
     }
 }

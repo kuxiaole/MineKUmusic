@@ -52,7 +52,10 @@ final class ServerCookies {
                 total += name.length() + value.length() + 3;
                 if (total > 16 * 1024) throw invalid(source);
                 HttpCookie cookie = new HttpCookie(name, value);
-                cookie.setDomain("." + plain); cookie.setPath(field(row, "path", "/")); cookie.setVersion(0); cookie.setSecure(true);
+                cookie.setDomain("." + plain);
+                cookie.setPath(field(row, "path", "/"));
+                cookie.setVersion(0);
+                cookie.setSecure(true);
                 manager.getCookieStore().add(URI.create(origin), cookie);
             }
             return manager;
@@ -63,9 +66,12 @@ final class ServerCookies {
         for (HttpCookie cookie : cookies.getCookieStore().getCookies()) {
             if (cookie.hasExpired()) continue;
             JsonObject row = new JsonObject();
-            row.addProperty("name", cookie.getName()); row.addProperty("value", cookie.getValue());
-            row.addProperty("domain", cookie.getDomain()); row.addProperty("path", cookie.getPath());
-            row.addProperty("secure", true); row.addProperty("httpOnly", cookie.isHttpOnly());
+            row.addProperty("name", cookie.getName());
+            row.addProperty("value", cookie.getValue());
+            row.addProperty("domain", cookie.getDomain());
+            row.addProperty("path", cookie.getPath());
+            row.addProperty("secure", true);
+            row.addProperty("httpOnly", cookie.isHttpOnly());
             if (cookie.getMaxAge() >= 0) row.addProperty("expirationDate", System.currentTimeMillis() / 1000 + cookie.getMaxAge());
             rows.add(row);
         }

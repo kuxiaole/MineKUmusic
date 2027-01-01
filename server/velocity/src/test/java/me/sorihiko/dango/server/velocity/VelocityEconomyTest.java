@@ -34,7 +34,10 @@ class VelocityEconomyTest {
         return stub(ServerConnection.class, (method, args) -> new ServerInfo(name, new InetSocketAddress("127.0.0.1", 25565)));
     }
     private VelocityEconomy bridge() {
-        ScheduledTask task = stub(ScheduledTask.class, (method, args) -> { cancelled.incrementAndGet(); return null; });
+        ScheduledTask task = stub(ScheduledTask.class, (method, args) -> {
+            cancelled.incrementAndGet();
+            return null;
+        });
         Scheduler scheduler = stub(Scheduler.class, (method, args) -> {
             timeout = (Runnable) args[1];
             return new Scheduler.TaskBuilder() {
@@ -45,7 +48,10 @@ class VelocityEconomyTest {
                 @Override public ScheduledTask schedule() { return task; }
             };
         });
-        RegisteredServer backend = stub(RegisteredServer.class, (method, args) -> { sent.incrementAndGet(); return true; });
+        RegisteredServer backend = stub(RegisteredServer.class, (method, args) -> {
+            sent.incrementAndGet();
+            return true;
+        });
         ProxyServer proxy = stub(ProxyServer.class, (method, args) -> switch (method) {
             case "getScheduler" -> scheduler;
             case "getServer" -> Optional.of(backend);
@@ -69,7 +75,8 @@ class VelocityEconomyTest {
             assertFalse(first.isDone());
             bridge.receive(connection("lobby"), receipt);
             assertEquals(Status.PAID, first.getNow(null).status());
-            assertEquals(1, sent.get()); assertEquals(1, cancelled.get());
+            assertEquals(1, sent.get());
+            assertEquals(1, cancelled.get());
         }
     }
     @Test void timeoutAndShutdownLeaveTheOriginalTransactionPending() {

@@ -5,7 +5,11 @@ public final class FlacReader implements java.io.Closeable {
     public static final class Block {
         public final short[] samples;
         public final int rate, channels;
-        Block(short[] samples, int rate, int channels) { this.samples = samples; this.rate = rate; this.channels = channels; }
+        Block(short[] samples, int rate, int channels) {
+            this.samples = samples;
+            this.rate = rate;
+            this.channels = channels;
+        }
     }
     private static final int[] CRC8 = crcTable(8, 0x07), CRC16 = crcTable(16, 0x8005);
     private final Bits input;
@@ -32,14 +36,18 @@ public final class FlacReader implements java.io.Closeable {
                 int minimum = (int) input.read(16);
                 maximumBlock = (int) input.read(16);
                 require(minimum >= 16 && maximumBlock >= minimum, "Invalid FLAC block limits");
-                input.read(24); input.read(24);
+                input.read(24);
+                input.read(24);
                 rate = (int) input.read(20);
                 channels = (int) input.read(3) + 1;
                 depth = (int) input.read(5) + 1;
                 total = input.read(36);
                 expectedHash = new byte[16];
                 boolean knownHash = false;
-                for (int i = 0; i < 16; i++) { expectedHash[i] = (byte) input.read(8); knownHash |= expectedHash[i] != 0; }
+                for (int i = 0; i < 16; i++) {
+                    expectedHash[i] = (byte) input.read(8);
+                    knownHash |= expectedHash[i] != 0;
+                }
                 if (knownHash) {
                     try { digest = java.security.MessageDigest.getInstance("MD5"); }
                     catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException("MD5 unavailable", e); }
@@ -112,7 +120,10 @@ public final class FlacReader implements java.io.Closeable {
             if (digest != null) {
                 for (int c = 0; c < channels; c++) {
                     long value = c == 0 ? left : right;
-                    for (int b = 0; b < (depth + 7) / 8; b++) { hashBuffer[hashPosition++] = (byte) value; value >>= 8; }
+                    for (int b = 0; b < (depth + 7) / 8; b++) {
+                        hashBuffer[hashPosition++] = (byte) value;
+                        value >>= 8;
+                    }
                 }
             }
         }
@@ -157,10 +168,18 @@ public final class FlacReader implements java.io.Closeable {
                 long prediction = 0;
                 if (fixed) {
                     switch (order) {
-                        case 1: prediction = values[i-1]; break;
-                        case 2: prediction = 2*values[i-1] - values[i-2]; break;
-                        case 3: prediction = 3*values[i-1] - 3*values[i-2] + values[i-3]; break;
-                        case 4: prediction = 4*values[i-1] - 6*values[i-2] + 4*values[i-3] - values[i-4]; break;
+                        case 1:
+                            prediction = values[i-1];
+                            break;
+                        case 2:
+                            prediction = 2*values[i-1] - values[i-2];
+                            break;
+                        case 3:
+                            prediction = 3*values[i-1] - 3*values[i-2] + values[i-3];
+                            break;
+                        case 4:
+                            prediction = 4*values[i-1] - 6*values[i-2] + 4*values[i-3] - values[i-4];
+                            break;
                         default: break;
                     }
                 } else {
@@ -247,13 +266,20 @@ public final class FlacReader implements java.io.Closeable {
             }
             return value;
         }
-        long signed(int count) { if (count == 0) return 0; long value = read(count); return (value << (64 - count)) >> (64 - count); }
+        long signed(int count) {
+            if (count == 0) return 0;
+            long value = read(count);
+            return (value << (64 - count)) >> (64 - count);
+        }
         int unary() {
             int zeros = 0;
             while (true) {
                 require(position < (long) data.length * 8, "Truncated FLAC unary code");
                 int available = 8 - (position & 7), value = data[position >>> 3] & ((1 << available) - 1);
-                if (value == 0) { zeros += available; position += available; }
+                if (value == 0) {
+                    zeros += available;
+                    position += available;
+                }
                 else {
                     int leading = Integer.numberOfLeadingZeros(value) - (32 - available);
                     position += leading + 1;
@@ -261,9 +287,18 @@ public final class FlacReader implements java.io.Closeable {
                 }
             }
         }
-        void alignZero() { int padding = (8 - (position & 7)) & 7; require(read(padding) == 0, "Invalid FLAC frame padding"); }
-        int bytePosition() { require((position & 7) == 0, "Unaligned FLAC field"); return position >>> 3; }
+        void alignZero() {
+            int padding = (8 - (position & 7)) & 7;
+            require(read(padding) == 0, "Invalid FLAC frame padding");
+        }
+        int bytePosition() {
+            require((position & 7) == 0, "Unaligned FLAC field");
+            return position >>> 3;
+        }
         boolean atEnd() { return (long) position == (long) data.length * 8; }
-        void seek(int next) { require(next >= bytePosition() && next <= data.length, "Invalid FLAC metadata length"); position = next * 8; }
+        void seek(int next) {
+            require(next >= bytePosition() && next <= data.length, "Invalid FLAC metadata length");
+            position = next * 8;
+        }
     }
 }

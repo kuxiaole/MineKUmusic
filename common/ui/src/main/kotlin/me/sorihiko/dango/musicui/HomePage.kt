@@ -100,7 +100,7 @@ internal class HomePage(private val screen: MusicScreen, private val bar: Player
     }
 
     fun scroll(wheel: Int) {
-        target = (target + (if (wheel > 0) -110f else 110f)).coerceIn(0f, maxScroll)
+        target = (target + if (wheel > 0) -110f else 110f).coerceIn(0f, maxScroll)
     }
 
     private fun hot(key: String, b: LayoutBounds): Float =
@@ -314,7 +314,7 @@ internal class HomePage(private val screen: MusicScreen, private val bar: Player
             for (i in 0 until 8) level += bandsNow[i]
             level /= 8f
         }
-        energy += (level - energy) * (1f - exp(-ui.frameDt / (if (level > energy) 45f else 140f)))
+        energy += (level - energy) * (1f - exp(-ui.frameDt / if (level > energy) 45f else 140f))
 
         val s = cover.width
         val cx = cover.x + s / 2f
@@ -358,7 +358,7 @@ internal class HomePage(private val screen: MusicScreen, private val bar: Player
         val maxH = b.height - 16f
         val cy = b.y + b.height / 2f
         val playing = MusicPlayer.shownState == MusicPlayer.State.PLAYING
-        wavePhase += ui.frameDt / 1000f * (if (playing) 1f else 0.3f)
+        wavePhase += ui.frameDt / 1000f * if (playing) 1f else 0.3f
         val amp = if (bandsLive) 0.22f + 0.5f * energy + 0.3f * beat.x.coerceIn(0f, 1.2f) else 0.1f
         val head = 20f + inner * f
         for (i in 0 until n) {
@@ -369,7 +369,7 @@ internal class HomePage(private val screen: MusicScreen, private val bar: Player
             val d = (20f + inner * i / (n - 1) - head) / 22f
             target = (target + 0.18f * exp(-d * d)).coerceIn(0.1f, 1f)
             // 往上快、往下慢，像音量表
-            waveH[i] += (target - waveH[i]) * (1f - exp(-ui.frameDt / (if (target > waveH[i]) 50f else 160f)))
+            waveH[i] += (target - waveH[i]) * (1f - exp(-ui.frameDt / if (target > waveH[i]) 50f else 160f))
         }
         fun bars(color: Color) {
             for (i in 0 until n) {
@@ -410,7 +410,7 @@ internal class HomePage(private val screen: MusicScreen, private val bar: Player
         val nick = try { DangoClient.platform.playerName } catch (_: Exception) { "" }
         centered(I18n.text("Pick something to play"), cx, y, 12f, Color(1f, 1f, 1f, 0.6f), Theme.FONT_SEMIBOLD)
         y += 22f
-        val hello = ui.trim(greeting() + (if (nick.isNotEmpty()) I18n.text(", ") + nick else ""), min(colW, 640f), artistSize, Theme.FONT_MEDIUM)
+        val hello = ui.trim(greeting() + if (nick.isNotEmpty()) I18n.text(", ") + nick else "", min(colW, 640f), artistSize, Theme.FONT_MEDIUM)
         centered(hello, cx + 1f, y + 3f, artistSize, Color(0f, 0f, 0f, 0.35f), Theme.FONT_MEDIUM)
         centered(hello, cx, y, artistSize, Theme.TEXT_PRIMARY, Theme.FONT_MEDIUM)
         y += artistSize * 1.2f + 20f
@@ -423,7 +423,7 @@ internal class HomePage(private val screen: MusicScreen, private val bar: Player
         val four = (Library.recommend.orEmpty() + Library.playlists).filter { it.coverUrl.isNotEmpty() }.take(4)
         val tile = (coverS - 18f) / 2f
         for (i in 0 until 4) {
-            val tb = LayoutBounds(box.x + 6f + (i % 2) * (tile + 6f), box.y + 6f + (i / 2) * (tile + 6f), tile, tile)
+            val tb = LayoutBounds(box.x + 6f + i % 2 * (tile + 6f), box.y + 6f + i / 2 * (tile + 6f), tile, tile)
             val p = four.getOrNull(i)
             ui.drawCover(tb, p?.let { CoverCache.playlistRoundedLarge(it, 0.12f) }, 14f)
             if (p != null) hit(tb) { screen.openPlaylist(p, Page.HOME) }

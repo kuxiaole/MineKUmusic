@@ -31,7 +31,12 @@ final class ServerLogins implements AutoCloseable {
         // 0 running, 1 committing a verified account, 2 terminal. Cancellation can only win before commit.
         final AtomicInteger phase = new AtomicInteger();
         JsonObject last;
-        Job(Request request, ProviderQrLogin login) { this.request = request; this.player = request.player; this.source = request.source; this.login = login; }
+        Job(Request request, ProviderQrLogin login) {
+            this.request = request;
+            this.player = request.player;
+            this.source = request.source;
+            this.login = login;
+        }
     }
     ServerLogins(Path directory, Consumer<Runnable> dispatch, BiConsumer<UUID, JsonObject> sink) {
         this(directory, dispatch, sink, source -> source.equals("qq") ? new QqQrLogin() : new NeteaseQrLogin());
@@ -49,14 +54,18 @@ final class ServerLogins implements AutoCloseable {
         this(directory, dispatch, sink, source -> source.equals("qq") ? new QqQrLogin() : new NeteaseQrLogin(), committer);
     }
     ServerLogins(Path directory, Consumer<Runnable> dispatch, BiConsumer<UUID, JsonObject> sink, Function<String, ProviderQrLogin> factory, Committer committer) {
-        this.directory = directory; this.dispatch = dispatch; this.sink = sink; this.factory = factory;
+        this.directory = directory;
+        this.dispatch = dispatch;
+        this.sink = sink;
+        this.factory = factory;
         this.committer = committer;
     }
     void start(UUID player, String source) {
         start(new Request(player, "", source, false, ""));
     }
     void start(Request request) {
-        UUID player = request.player; String source = request.source;
+        UUID player = request.player;
+        String source = request.source;
         ServerCookies.path(directory, source);
         Job previous = jobs.get(source);
         if (previous != null && previous.phase.get() < 2) throw new QueueEngine.RuleException("A login for this source is already in progress");
@@ -67,9 +76,13 @@ final class ServerLogins implements AutoCloseable {
             throw new QueueEngine.RuleException("Please wait 30 seconds before starting another music login.");
         Job job = new Job(request, factory.apply(source));
         started.put(player, now);
-        jobs.put(source, job); publish(job, "loading", null);
+        jobs.put(source, job);
+        publish(job, "loading", null);
         try { workers.execute(() -> run(job)); }
-        catch (RejectedExecutionException e) { job.phase.set(2); publish(job, "error", null); }
+        catch (RejectedExecutionException e) {
+            job.phase.set(2);
+            publish(job, "error", null);
+        }
     }
     private void run(Job job) {
         try {
@@ -98,19 +111,28 @@ final class ServerLogins implements AutoCloseable {
         } finally { try { job.login.close(); } catch (Exception ignored) { } }
     }
     private boolean active(Job job) { return !closed.get() && job.phase.get() == 0 && System.nanoTime() < job.expires; }
-    boolean busy(String source) { Job job = jobs.get(source); return job != null && job.phase.get() < 2; }
-    void cancelSource(String source) { Job job = jobs.get(source); if (job != null) cancel(job); }
+    boolean busy(String source) {
+        Job job = jobs.get(source);
+        return job != null && job.phase.get() < 2;
+    }
+    void cancelSource(String source) {
+        Job job = jobs.get(source);
+        if (job != null) cancel(job);
+    }
     private void publish(Job job, String state, String image) {
         dispatch.accept(() -> {
             if (closed.get() || jobs.get(job.source) != job) return;
             if (job.phase.get() == 2 && Set.of("loading", "waiting", "scanned", "verifying").contains(state)) return;
             JsonObject body = new JsonObject();
-            body.addProperty("sessionId", job.id); body.addProperty("source", job.source); body.addProperty("state", state);
+            body.addProperty("sessionId", job.id);
+            body.addProperty("source", job.source);
+            body.addProperty("state", state);
             body.addProperty("shared", job.request.shared);
             body.addProperty("expiresInMs", Math.max(0, TimeUnit.NANOSECONDS.toMillis(job.expires - System.nanoTime())));
             String previousImage = job.last != null && job.last.has("image") ? job.last.get("image").getAsString() : "";
             body.addProperty("image", image == null ? previousImage : image);
-            job.last = body; sink.accept(job.player, body);
+            job.last = body;
+            sink.accept(job.player, body);
         });
     }
     void resend(UUID player) { jobs.values().stream().filter(job -> job.player.equals(player) && job.last != null).forEach(job -> sink.accept(player, job.last)); }
@@ -134,5 +156,10 @@ final class ServerLogins implements AutoCloseable {
         jobs.values().removeIf(job -> job.phase.get() == 2 && System.nanoTime() - job.expires > TimeUnit.MINUTES.toNanos(1));
     }
     void cancelAll() { jobs.values().forEach(this::cancel); }
-    @Override public void close() { closed.set(true); cancelAll(); workers.shutdownNow(); jobs.clear(); }
+    @Override public void close() {
+        closed.set(true);
+        cancelAll();
+        workers.shutdownNow();
+        jobs.clear();
+    }
 }

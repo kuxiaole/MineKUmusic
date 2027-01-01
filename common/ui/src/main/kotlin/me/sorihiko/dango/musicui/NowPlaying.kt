@@ -121,7 +121,7 @@ internal class NowPlaying(private val screen: MusicScreen, private val bar: Play
             val oy = if (i == 0) 0f else sin(ph * 1.3f) * rect.height * 0.24f
             val s = diag * (1.06f - i * 0.22f) * (1f + 0.035f * pulse)
             ctx.pushTranslate(cx + ox, cy + oy, 0f)
-            ctx.pushRotate(time * (5f + i * 3.5f) * (if (i % 2 == 0) 1f else -1f), 0f, 0f, 1f)
+            ctx.pushRotate(time * (5f + i * 3.5f) * if (i % 2 == 0) 1f else -1f, 0f, 0f, 1f)
             ctx.pushOpacity(if (i == 0) 1f else 0.6f)
             ctx.drawImage(LayoutBounds(-s / 2f, -s / 2f, s, s), tex)
             ctx.popOpacity()
@@ -179,7 +179,7 @@ internal class NowPlaying(private val screen: MusicScreen, private val bar: Play
             // 歌名 / 歌手 / 红心
             val ty = top + size + 24f
             val canLike = t != null && !MusicPlayer.external && MusicSources.api(t.source).canLike
-            val textW = size - (if (canLike) 38f else 0f)
+            val textW = size - if (canLike) 38f else 0f
             ui.text(ui.trim(t?.name ?: I18n.text("Not playing"), textW, 20f, Theme.FONT_DISPLAY), x0, ty, 20f, Theme.TEXT_PRIMARY, Theme.FONT_DISPLAY)
             // 有提示（这首放不了、房主没开成员控制、正在加载…）时，歌手那一行先让给提示
             val note = I18n.message(Library.status).ifEmpty { if (MusicPlayer.external) "" else I18n.message(MusicPlayer.message) }
@@ -276,7 +276,7 @@ internal class NowPlaying(private val screen: MusicScreen, private val bar: Play
         var any = false
         for (i in bands.indices) {
             val target = if (got) bandsNow[i] else 0f
-            bands[i] += (target - bands[i]) * (if (target > bands[i]) up else down)
+            bands[i] += (target - bands[i]) * if (target > bands[i]) up else down
             if (bands[i] > 0.01f) any = true
         }
         if (!any || a <= 0.01f) return

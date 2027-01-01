@@ -33,7 +33,7 @@ internal class GridPage(private val screen: MusicScreen) {
     }
 
     fun scroll(wheel: Int) {
-        target = (target + (if (wheel > 0) -120f else 120f)).coerceIn(0f, maxScroll)
+        target = (target + if (wheel > 0) -120f else 120f).coerceIn(0f, maxScroll)
     }
 
     fun draw(page: LayoutBounds, title: String, sub: String, items: List<NeteasePlaylist>, loading: Boolean) {

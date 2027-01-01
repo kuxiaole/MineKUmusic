@@ -98,7 +98,8 @@ class MusicMessagesTest {
                 m.text("vote.participants", "initiator", "<red>Alice</red>", "voters", "<red>Alice</red>、Bob"));
         assertEquals("（操作人：Console）", m.text("admin.actor", "player", "Console"));
         String generated = Files.readString(directory.resolve("messages.properties"));
-        assertTrue(generated.contains("vote.participants=")); assertTrue(generated.contains("admin.actor="));
+        assertTrue(generated.contains("vote.participants="));
+        assertTrue(generated.contains("admin.actor="));
     }
     @Test void ruleErrorsAreTranslatedButUnrecognizedProviderDetailsRemainVisible() throws Exception {
         MusicMessages m = load("result.the-queue-is-full=<error>合成频道已满，请稍后点歌</error>\n");

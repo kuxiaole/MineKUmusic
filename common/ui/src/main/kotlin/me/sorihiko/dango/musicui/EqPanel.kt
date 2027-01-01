@@ -79,7 +79,7 @@ internal class EqPanel(private val ui: Ui) {
 
         // 预设先排好行，才知道面板多高
         val chipH = 24f
-        val chips = EqPresets.ALL.map { it to (ui.width(I18n.text(it.name), 11f, Theme.FONT_SEMIBOLD) + 22f) }
+        val chips = EqPresets.ALL.map { it to ui.width(I18n.text(it.name), 11f, Theme.FONT_SEMIBOLD) + 22f }
         val rows = ArrayList<MutableList<Pair<EqPresets.Preset, Float>>>()
         var rowW = Float.MAX_VALUE
         for (c in chips) {
@@ -189,7 +189,7 @@ internal class EqPanel(private val ui: Ui) {
     private fun vSlider(cx: Float, top: Float, h: Float, db: Float, enabled: Boolean, hot: Boolean) {
         val track = LayoutBounds(cx - 2f, top, 4f, h)
         ui.card(track, Theme.TRACK, 2f)
-        val f = ((Equalizer.MAX_GAIN - db.coerceIn(-Equalizer.MAX_GAIN, Equalizer.MAX_GAIN)) / (2f * Equalizer.MAX_GAIN))
+        val f = (Equalizer.MAX_GAIN - db.coerceIn(-Equalizer.MAX_GAIN, Equalizer.MAX_GAIN)) / (2f * Equalizer.MAX_GAIN)
         val ky = top + h * f
         val mid = top + h / 2f
         val color = if (enabled) RED else Theme.TEXT_TERTIARY

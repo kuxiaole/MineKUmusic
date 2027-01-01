@@ -179,7 +179,7 @@ object EnvironmentAudio {
                 var wl = out[0] * wet
                 var wr = out[1] * wet
                 val wetPeak = max(kotlin.math.abs(wl), kotlin.math.abs(wr))
-                wetEnv += (wetPeak - wetEnv) * (if (wetPeak > wetEnv) wetAttack else wetRelease)
+                wetEnv += (wetPeak - wetEnv) * if (wetPeak > wetEnv) wetAttack else wetRelease
                 if (wetEnv > WET_CEIL) {
                     val comp = WET_CEIL / wetEnv
                     wl *= comp

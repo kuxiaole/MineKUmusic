@@ -92,7 +92,11 @@ public final class MusicMessages {
     public static final class Failure extends IllegalArgumentException {
         public final String key;
         private final Object[] args;
-        private Failure(String key, Object[] args, String text) { super(text); this.key = key; this.args = args.clone(); }
+        private Failure(String key, Object[] args, String text) {
+            super(text);
+            this.key = key;
+            this.args = args.clone();
+        }
         public Component render(MusicMessages messages) { return messages.render(key, args); }
     }
     private static Set<String> variables(String input) {
@@ -107,7 +111,11 @@ public final class MusicMessages {
         } catch (IOException e) { throw new UncheckedIOException(e); }
     }
     private static Properties properties(String text) {
-        try { Properties result = new Properties(); result.load(new StringReader(text)); return result; }
+        try {
+            Properties result = new Properties();
+            result.load(new StringReader(text));
+            return result;
+        }
         catch (IOException e) { throw new UncheckedIOException(e); }
     }
     private static Map<String, String> sources() {

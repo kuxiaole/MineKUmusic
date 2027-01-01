@@ -43,7 +43,7 @@ object SoundTuning {
     const val MAX_SPEED = 2f
     const val MAX_SEMITONES = 12f
 
-    fun clampSpeed(v: Float) = (Math.round((if (v.isFinite()) v else 1f).coerceIn(MIN_SPEED, MAX_SPEED) * 20f) / 20f)
+    fun clampSpeed(v: Float) = Math.round((if (v.isFinite()) v else 1f).coerceIn(MIN_SPEED, MAX_SPEED) * 20f) / 20f
     fun clampSemitones(v: Float) = Math.round((if (v.isFinite()) v else 0f).coerceIn(-MAX_SEMITONES, MAX_SEMITONES)).toFloat()
     /** 均衡器每段：-12..12 dB，0.5 一档 */
     fun clampGain(v: Float) = Math.round((if (v.isFinite()) v else 0f).coerceIn(-Equalizer.MAX_GAIN, Equalizer.MAX_GAIN) * 2f) / 2f

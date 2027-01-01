@@ -20,6 +20,7 @@ import me.sorihiko.dango.music.ServerMusic
 import me.sorihiko.dango.platform.Keys
 import me.sorihiko.dango.platform.Platform
 import me.sorihiko.dango.protocol.MusicProtocol
+import me.sorihiko.dango.ui.LayoutBounds
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.BeforeClass
@@ -219,6 +220,46 @@ class ChannelScreenTest {
             module.menuFontSize.setValue(100)
             ScreenState.page = previous
             ScreenState.settingsTab = tab
+        }
+    }
+
+    @Test fun playlistClearButtonTakesPriorityOverFilterFocus() {
+        val previous = ScreenState.libraryTab
+        try {
+            ScreenState.libraryTab = 1
+            val rail = PlaylistRail(screen)
+            rail.filterText = "synthetic"
+            rail.draw(LayoutBounds(0f, 0f, 220f, 320f))
+            val filter = rail.filterRect
+            val y = (filter.y + filter.height / 2).toInt()
+            screen.ui.hits.first { it.first.contains((filter.right - 14f).toInt(), y) }.second()
+            assertEquals("", rail.filterText)
+            assertFalse(rail.filterFocused)
+            screen.ui.hits.first { it.first.contains((filter.x + 30f).toInt(), y) }.second()
+            assertTrue(rail.filterFocused)
+        } finally {
+            ScreenState.libraryTab = previous
+        }
+    }
+
+    @Test fun playerBarRoutesQueueClicksToTheActiveChannel() {
+        val previous = ScreenState.page
+        try {
+            val bar = PlayerBar(screen, module)
+            val bounds = LayoutBounds(0f, 0f, 800f, 70f)
+            fun openQueue() {
+                ScreenState.page = Page.SETTINGS
+                screen.ui.hits.clear()
+                bar.draw(bounds, showDisc = false)
+                screen.ui.hits.first { it.first.contains(498, 27) }.second()
+            }
+            openQueue()
+            assertEquals(Page.QUEUE, ScreenState.page)
+            welcome()
+            openQueue()
+            assertEquals(Page.PARTY, ScreenState.page)
+        } finally {
+            ScreenState.page = previous
         }
     }
 

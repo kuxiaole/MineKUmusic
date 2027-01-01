@@ -124,7 +124,7 @@ internal class SideLyrics {
         // 隔了一阵子才又画（列表隐藏过、游戏卡了）：惯性从头算，不把这段时间里转过的角度当成一下甩过去
         val gap = lastNanos == 0L || now - lastNanos > 250_000_000L
         lastNanos = now
-        timeSec = ((now / 1_000_000L) % 3_600_000L) / 1000f
+        timeSec = now / 1_000_000L % 3_600_000L / 1000f
 
         // 出现 / 消失 0.2 秒渐变；消失时用最后一帧淡出
         if (frame != null) last = frame
@@ -272,7 +272,7 @@ internal class SideLyrics {
             val mainH = size + (texts.size - 1) * adv
             val trAdv = TRANSLATION_SIZE * LINE_GAP
             val gap = 4f
-            val blockH = mainH + (if (trs.isNotEmpty()) gap + TRANSLATION_SIZE + (trs.size - 1) * trAdv else 0f)
+            val blockH = mainH + if (trs.isNotEmpty()) gap + TRANSLATION_SIZE + (trs.size - 1) * trAdv else 0f
             val top = cy - blockH / 2f
             if (r - 1 == f.index) {
                 val next = f.lines.getOrNull(r)?.timeMs ?: Long.MAX_VALUE

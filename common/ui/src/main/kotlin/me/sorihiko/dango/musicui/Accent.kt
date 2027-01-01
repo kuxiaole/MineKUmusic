@@ -150,6 +150,6 @@ internal object Accent {
             return Color(r, g, b, 1f)
         }
         val first = tuned(best)
-        return first to (if (other >= 0) tuned(other) else first)
+        return first to if (other >= 0) tuned(other) else first
     }
 }

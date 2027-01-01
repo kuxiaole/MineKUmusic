@@ -26,7 +26,7 @@ internal fun fmtTime(ms: Long): String {
 }
 
 /** 输入框光标：每半秒闪一次 */
-internal fun caretVisible(): Boolean = (System.currentTimeMillis() / 500) % 2 == 0L
+internal fun caretVisible(): Boolean = System.currentTimeMillis() / 500 % 2 == 0L
 
 /**
  * 播放器界面共用的绘制工具和每帧状态（鼠标位置、缩放、点击区域、切页动画）。
@@ -202,7 +202,7 @@ internal class Ui {
     /** 胶囊按钮：可选左侧图标 */
     fun pill(b: LayoutBounds, fill: Color, label: String, glyph: String? = null, action: () -> Unit) {
         ctx.drawShape(b, ShapeStyle(if (hover(b)) fill.copy(a = fill.a * 0.85f) else fill, b.height / 2f))
-        val tw = width(label, 12f, Theme.FONT_SEMIBOLD) + (if (glyph != null) 18f else 0f)
+        val tw = width(label, 12f, Theme.FONT_SEMIBOLD) + if (glyph != null) 18f else 0f
         var tx = b.x + (b.width - tw) / 2f
         if (glyph != null) {
             icon(glyph, tx + 6f, b.y + b.height / 2f, 12f, Theme.TEXT_PRIMARY)
@@ -222,7 +222,7 @@ internal class Ui {
             if (w > 0.5f) ctx.drawShape(LayoutBounds(b.x, b.y, max(b.height, w), b.height), ShapeStyle(RED, b.height / 2f))
             return
         }
-        val t = (System.currentTimeMillis() % 1400L) / 1400f
+        val t = System.currentTimeMillis() % 1400L / 1400f
         val e = if (t < 0.5f) 2f * t * t else 1f - (-2f * t + 2f) * (-2f * t + 2f) / 2f
         val seg = b.width * 0.35f
         val start = -seg + (b.width + seg) * e
@@ -249,7 +249,7 @@ internal class Ui {
         val k = b.height - 4f
         val stretch = min(6f, abs(anim.v) * 0.9f)
         val travel = b.width - 4f - k
-        val kx = b.x + 2f + travel * p.coerceIn(-0.08f, 1.08f) - (if (anim.v > 0f) stretch else 0f)
+        val kx = b.x + 2f + travel * p.coerceIn(-0.08f, 1.08f) - if (anim.v > 0f) stretch else 0f
         ctx.drawShape(LayoutBounds(kx, b.y + 2f, k + stretch, k), ShapeStyle(Color(1f, 1f, 1f, 1f), k / 2f))
         hits += b.expand(4f, 4f).intersect(clip) to action
     }

@@ -12,8 +12,13 @@ public record ServerMusicPayload(byte[] bytes) implements CustomPacketPayload {
     public static final StreamCodec<FriendlyByteBuf, ServerMusicPayload> CODEC = StreamCodec.of(
             (buf, value) -> buf.writeBytes(value.bytes), buf -> {
                 int size = buf.readableBytes();
-                if (size > MusicProtocol.MAX_FRAME) { buf.skipBytes(size); return new ServerMusicPayload(new byte[0]); }
-                byte[] bytes = new byte[size]; buf.readBytes(bytes); return new ServerMusicPayload(bytes);
+                if (size > MusicProtocol.MAX_FRAME) {
+                    buf.skipBytes(size);
+                    return new ServerMusicPayload(new byte[0]);
+                }
+                byte[] bytes = new byte[size];
+                buf.readBytes(bytes);
+                return new ServerMusicPayload(bytes);
             });
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 }

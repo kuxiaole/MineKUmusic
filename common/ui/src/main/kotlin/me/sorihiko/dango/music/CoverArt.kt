@@ -98,13 +98,13 @@ class CoverArt {
             var x = 0
             while (x < img.width) {
                 val argb = img.getRGB(x, y)
-                if ((argb ushr 24) >= 128) {
+                if (argb ushr 24 >= 128) {
                     val r = (argb shr 16) and 0xFF
                     val g = (argb shr 8) and 0xFF
                     val b = argb and 0xFF
                     java.awt.Color.RGBtoHSB(r, g, b, hsb)
                     val w = (hsb[1] * hsb[1] * hsb[2]).toDouble()
-                    val k = ((hsb[0] * bins).toInt()).coerceIn(0, bins - 1)
+                    val k = (hsb[0] * bins).toInt().coerceIn(0, bins - 1)
                     wt[k] += w
                     rs[k] += r * w
                     gs[k] += g * w

@@ -28,7 +28,11 @@ public final class MusicProtocol {
             this.source = source == null || source.isEmpty() ? "netease" : source;
             if ("netease".equals(this.source)) {
                 long value;
-                try { value = Long.parseLong(nativeId); } catch (RuntimeException e) { throw new IllegalArgumentException("Invalid song ID"); }
+                try {
+                    value = Long.parseLong(nativeId);
+                } catch (RuntimeException e) {
+                    throw new IllegalArgumentException("Invalid song ID");
+                }
                 if (value <= 0) throw new IllegalArgumentException("Invalid song ID");
                 this.nativeId = Long.toString(value);
             } else if ("qq".equals(this.source) && nativeId != null && nativeId.matches("[A-Za-z0-9]{1,64}")) {
@@ -49,7 +53,9 @@ public final class MusicProtocol {
         return new SongRef(string(body, "source", "netease"), string(body, "nativeId", Long.toString(number(body, "songId", 0))));
     }
     public static void songFields(JsonObject body, SongRef song) {
-        body.addProperty("source", song.source); body.addProperty("nativeId", song.nativeId); body.addProperty("songId", song.legacyId());
+        body.addProperty("source", song.source);
+        body.addProperty("nativeId", song.nativeId);
+        body.addProperty("songId", song.legacyId());
     }
     public static String formatWait(long ms) {
         long seconds = Math.max(0, ms / 1000);
@@ -68,12 +74,16 @@ public final class MusicProtocol {
         public String coverUrl = "";
         public Track() {}
         public Track(long id, String name, List<String> artists, long durationMs, String coverUrl) {
-            this.id = id; this.name = name; this.artists = new ArrayList<>(artists);
-            this.durationMs = durationMs; this.coverUrl = coverUrl;
+            this.id = id;
+            this.name = name;
+            this.artists = new ArrayList<>(artists);
+            this.durationMs = durationMs;
+            this.coverUrl = coverUrl;
         }
         public Track(SongRef song, String name, List<String> artists, long durationMs, String coverUrl) {
             this(song.legacyId(), name, artists, durationMs, coverUrl);
-            this.source = song.source; this.nativeId = song.nativeId;
+            this.source = song.source;
+            this.nativeId = song.nativeId;
         }
         public SongRef ref() { return new SongRef(source, nativeId == null || nativeId.isEmpty() ? Long.toString(id) : nativeId); }
         public String key() { return ref().key(); }
@@ -86,8 +96,10 @@ public final class MusicProtocol {
         public Track track;
         public Entry() {}
         public Entry(Track track, String requesterId, String requesterName) {
-            this.entryId = UUID.randomUUID().toString(); this.track = track;
-            this.requesterId = requesterId; this.requesterName = requesterName;
+            this.entryId = UUID.randomUUID().toString();
+            this.track = track;
+            this.requesterId = requesterId;
+            this.requesterName = requesterName;
         }
     }
 
@@ -98,13 +110,17 @@ public final class MusicProtocol {
         public boolean automatic;
         public HistoryItem() {}
         public HistoryItem(Track track, String requesterName, long playedAt, boolean automatic) {
-            this.track = track; this.requesterName = requesterName; this.playedAt = playedAt; this.automatic = automatic;
+            this.track = track;
+            this.requesterName = requesterName;
+            this.playedAt = playedAt;
+            this.automatic = automatic;
         }
     }
 
     public static JsonObject message(String type, String requestId, JsonObject body) {
         JsonObject value = new JsonObject();
-        value.addProperty("type", type); value.addProperty("requestId", requestId);
+        value.addProperty("type", type);
+        value.addProperty("requestId", requestId);
         value.add("body", body);
         return value;
     }
@@ -129,8 +145,12 @@ public final class MusicProtocol {
             try {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 DataOutputStream data = new DataOutputStream(out);
-                data.writeInt(MAGIC); data.writeByte(VERSION); data.writeLong(id);
-                data.writeShort(i); data.writeShort(count); data.writeInt(bytes.length);
+                data.writeInt(MAGIC);
+                data.writeByte(VERSION);
+                data.writeLong(id);
+                data.writeShort(i);
+                data.writeShort(count);
+                data.writeInt(bytes.length);
                 data.write(bytes, i * size, Math.min(size, bytes.length - i * size));
                 frames.add(out.toByteArray());
             } catch (IOException impossible) { throw new IllegalStateException(impossible); }
@@ -157,11 +177,16 @@ public final class MusicProtocol {
             Pending p = pending.get(id);
             if (p == null) {
                 if (pending.size() >= 4) throw new IOException("Too many music transfers");
-                p = new Pending(count, total, now); pending.put(id, p);
+                p = new Pending(count, total, now);
+                pending.put(id, p);
             }
             if (p.parts.length != count || p.total != total) throw new IOException("Music transfer changed");
-            byte[] part = new byte[in.available()]; in.readFully(part);
-            if (p.parts[index] == null) { p.parts[index] = part; p.received++; }
+            byte[] part = new byte[in.available()];
+            in.readFully(part);
+            if (p.parts[index] == null) {
+                p.parts[index] = part;
+                p.received++;
+            }
             if (p.received != count) return null;
             pending.remove(id);
             ByteArrayOutputStream out = new ByteArrayOutputStream(total);
@@ -170,8 +195,15 @@ public final class MusicProtocol {
             catch (RuntimeException e) { throw new IOException("Invalid music message", e); }
         }
         private static final class Pending {
-            final byte[][] parts; final int total; final long created; int received;
-            Pending(int count, int total, long now) { parts = new byte[count][]; this.total = total; created = now; }
+            final byte[][] parts;
+            final int total;
+            final long created;
+            int received;
+            Pending(int count, int total, long now) {
+                parts = new byte[count][];
+                this.total = total;
+                created = now;
+            }
         }
     }
 }

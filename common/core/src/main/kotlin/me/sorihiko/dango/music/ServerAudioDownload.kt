@@ -99,7 +99,9 @@ internal object ServerAudioDownload {
     private fun isFakeIpRange(address: InetAddress): Boolean {
         if (address !is Inet4Address) return false
         val bytes = address.address
-        return (bytes[0].toInt() and 0xff) == 198 && (bytes[1].toInt() and 0xff) in 18..19
+        val first = bytes[0].toInt() and 0xff
+        val second = bytes[1].toInt() and 0xff
+        return first == 198 && second in 18..19
     }
 
     private fun isPublicAddress(address: InetAddress): Boolean {

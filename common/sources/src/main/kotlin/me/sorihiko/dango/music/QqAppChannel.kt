@@ -297,5 +297,9 @@ private fun ByteArrayOutputStream.user(name: String, value: String) { write(0x26
 private fun ByteArrayOutputStream.variable(value: Int) {
     require(value in 0..268435455)
     var remaining = value
-    do { var digit = remaining % 128; remaining /= 128; if (remaining > 0) digit = digit or 128; write(digit) } while (remaining > 0)
+    do {
+        val digit = remaining % 128
+        remaining /= 128
+        write(if (remaining > 0) digit or 128 else digit)
+    } while (remaining > 0)
 }

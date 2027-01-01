@@ -176,17 +176,17 @@ class DynamicIslandModule : Module() {
                 width(t.name, 14f, Theme.FONT_SEMIBOLD).coerceAtMost(260f),
                 width(t.artists.joinToString(" / "), 11f).coerceAtMost(260f),
             )
-            (76f + max(tw, 150f) + 44f) to 76f
+            76f + max(tw, 150f) + 44f to 76f
         }
         Kind.UPDATE -> {
             val tw = max(width(updateTitle(), 13f, Theme.FONT_SEMIBOLD), width(I18n.text("Copy the download link in the player's settings"), 11f))
-            (16f + 8f + 10f + tw.coerceAtMost(320f) + 18f) to 52f
+            16f + 8f + 10f + tw.coerceAtMost(320f) + 18f to 52f
         }
         Kind.IDLE -> if (musicIdle()) {
             val t = MusicPlayer.shownTrack!!
-            (9f + 22f + 9f + width(t.name, 12f, Theme.FONT_SEMIBOLD).coerceAtMost(170f) + 12f + 14f + 12f) to 32f
+            9f + 22f + 9f + width(t.name, 12f, Theme.FONT_SEMIBOLD).coerceAtMost(170f) + 12f + 14f + 12f to 32f
         } else {
-            (14f + 6f + 8f + idleWidth() + 16f) to 32f
+            14f + 6f + 8f + idleWidth() + 16f to 32f
         }
     }
 
@@ -409,7 +409,7 @@ class DynamicIslandModule : Module() {
         val time = System.nanoTime() / 1e9
         for (i in 0 until 4) {
             val hh = if (playing)
-                (3f + (maxH - 3f) * (0.5f + 0.5f * sin(time * (5.5 + i * 1.9) + i * 1.3).toFloat()))
+                3f + (maxH - 3f) * (0.5f + 0.5f * sin(time * (5.5 + i * 1.9) + i * 1.3).toFloat())
             else 3f
             ctx.drawShape(
                 LayoutBounds(x + i * 3.6f, yBottom - hh, 2.2f, hh),

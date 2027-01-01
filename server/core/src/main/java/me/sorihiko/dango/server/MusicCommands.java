@@ -50,7 +50,11 @@ public final class MusicCommands {
         if (ADMIN.contains(command)) return peer.admin();
         if (!peer.use()) return false;
         if (Set.of("open", "join", "request", "withdraw", "vote").contains(command) && peer.id().equals(MusicServer.console().id())) return false;
-        return switch (command) { case "request" -> peer.request(); case "vote" -> peer.vote(); default -> true; };
+        return switch (command) {
+            case "request" -> peer.request();
+            case "vote" -> peer.vote();
+            default -> true;
+        };
     }
     public static String usage(String name) { return usage(MusicMessages.defaults(), name); }
     public static String usage(MusicMessages m, String name) {

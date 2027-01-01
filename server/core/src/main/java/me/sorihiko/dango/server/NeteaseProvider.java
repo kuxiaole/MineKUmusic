@@ -21,7 +21,10 @@ public final class NeteaseProvider implements MusicProvider {
 
     public NeteaseProvider() { this(null); }
     public NeteaseProvider(Path directory) { this(directory, URI.create("https://music.163.com")); }
-    NeteaseProvider(Path directory, URI origin) { this.directory = directory; this.origin = origin; }
+    NeteaseProvider(Path directory, URI origin) {
+        this.directory = directory;
+        this.origin = origin;
+    }
 
     private JsonObject get(String path, String cookie) throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder(origin.resolve(path))
@@ -75,7 +78,8 @@ public final class NeteaseProvider implements MusicProvider {
         String lrc = "", yrc = "";
         try {
             JsonObject lyrics = get("/api/song/lyric?id=" + id + "&lv=-1&kv=-1&tv=-1&yv=-1", cookie);
-            lrc = lyric(lyrics, "lrc"); yrc = lyric(lyrics, "yrc");
+            lrc = lyric(lyrics, "lrc");
+            yrc = lyric(lyrics, "yrc");
         } catch (Exception ignored) { /* Lyrics are optional; audio remains playable. */ }
         return new Audio(track, url, lrc, yrc);
     }

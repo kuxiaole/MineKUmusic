@@ -48,16 +48,22 @@ class MultiSourceTest {
     }
     @Test void mixedQueueUsesNativeIdentityAndRestoresPlaybackPosition() {
         AtomicLong time = new AtomicLong();
-        QueueEngine engine = new QueueEngine(time::get, 3, 100, 0); engine.subscribe("fixture");
+        QueueEngine engine = new QueueEngine(time::get, 3, 100, 0);
+        engine.subscribe("fixture");
         Track netease = new Track(123, "Synthetic NetEase", List.of("Fixture"), 180000, "");
         Track qq = new Track(new SongRef("qq", "123"), "Synthetic QQ", List.of("Fixture"), 180000, "");
-        engine.add("fixture", "Fixture", netease); engine.add("fixture", "Fixture", qq);
-        assertEquals("netease:123", engine.selectNext().track.key()); engine.ready();
+        engine.add("fixture", "Fixture", netease);
+        engine.add("fixture", "Fixture", qq);
+        assertEquals("netease:123", engine.selectNext().track.key());
+        engine.ready();
         time.set(12000_000_000L);
-        QueueEngine restored = new QueueEngine(time::get, 3, 100, 0); restored.restore(engine.save());
+        QueueEngine restored = new QueueEngine(time::get, 3, 100, 0);
+        restored.restore(engine.save());
         assertEquals(12000, restored.position());
         assertEquals("qq:123", restored.queue().getFirst().track.key());
-        assertEquals(0, restored.listeners()); restored.skip(); assertEquals("qq:123", restored.selectNext().track.key());
+        assertEquals(0, restored.listeners());
+        restored.skip();
+        assertEquals("qq:123", restored.selectNext().track.key());
     }
     @Test void missingSourceFromOldQueueMeansNetease() {
         Track old = MusicProtocol.GSON.fromJson("{\"id\":123,\"name\":\"Synthetic legacy\"}", Track.class);

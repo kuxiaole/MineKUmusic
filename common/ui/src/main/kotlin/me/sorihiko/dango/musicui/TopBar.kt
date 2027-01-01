@@ -120,7 +120,7 @@ internal class TopBar(private val screen: MusicScreen) {
         // 从主页 / 排行榜点进去的歌单：标签还亮着它来的那一页
         val origin = if (page == Page.PLAYLIST && !s.libraryMode) s.backPage else page
         fun tab(key: String, label: String, active: Boolean, dot: Boolean, action: () -> Unit): LayoutBounds {
-            val w = ui.width(label, 13f, Theme.FONT_SEMIBOLD) + 28f + (if (dot) 11f else 0f)
+            val w = ui.width(label, 13f, Theme.FONT_SEMIBOLD) + 28f + if (dot) 11f else 0f
             val b = LayoutBounds(x, ty, w, th)
             if (active) {
                 newKey = key
@@ -238,7 +238,7 @@ internal class TopBar(private val screen: MusicScreen) {
         } else I18n.text("Log in")
         // 酷狗概念版：昵称后面带"· 概念版"
         val badge = if (logged && showName && native && account!!.concept) " · " + I18n.text("Lite") else ""
-        val nameW = ui.width(name, 12f, font) + (if (badge.isEmpty()) 0f else ui.width(badge, 12f))
+        val nameW = ui.width(name, 12f, font) + if (badge.isEmpty()) 0f else ui.width(badge, 12f)
         val w = 4f + 24f + (if (nameW > 0f) 8f + nameW + 9f else 7f) + chipW + 5f
         val ub = LayoutBounds(right - w, y, w, h)
         accountRect = ub
@@ -297,8 +297,8 @@ internal class TopBar(private val screen: MusicScreen) {
             if (pillAt != 0L) {
                 val e = (now - pillAt).toFloat()
                 // 往右走：右边先到；往左走：左边先到
-                val pl = e / (if (pillRightward) 380f else 220f)
-                val pr = e / (if (pillRightward) 220f else 380f)
+                val pl = e / if (pillRightward) 380f else 220f
+                val pr = e / if (pillRightward) 220f else 380f
                 pillL = pillFromL + (tgt.x - pillFromL) * ui.easeOut(pl)
                 pillR = pillFromR + (tgt.right - pillFromR) * ui.easeOut(pr)
                 if (pl >= 1f && pr >= 1f) pillAt = 0L

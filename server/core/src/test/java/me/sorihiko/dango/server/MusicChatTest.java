@@ -61,7 +61,10 @@ class MusicChatTest {
         server = new MusicServer(directory, new ServerConfig("synthetic-chat", "Fixture", 3, 100, 0, 1), provider, endpoint);
     }
     @AfterEach void close() throws Exception {
-        if (server != null) { server.close(); server.termination().toCompletableFuture().get(5, TimeUnit.SECONDS); }
+        if (server != null) {
+            server.close();
+            server.termination().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        }
         assertTrue(errors.isEmpty(), errors.toString());
     }
     private void await(BooleanSupplier condition) throws Exception {
@@ -70,15 +73,19 @@ class MusicChatTest {
         assertTrue(condition.getAsBoolean(), "Expected synthetic chat output");
     }
     private List<Component> search(String query) throws Exception {
-        int before = messages.size(); server.command(player, new String[]{"search", query});
-        await(() -> messages.size() > before); return messages.getLast().lines;
+        int before = messages.size();
+        server.command(player, new String[]{"search", query});
+        await(() -> messages.size() > before);
+        return messages.getLast().lines;
     }
     private List<Component> clickPage(List<Component> lines, String label) throws Exception {
-        ClickEvent<?> click = button(lines, label).clickEvent(); assertNotNull(click);
+        ClickEvent<?> click = button(lines, label).clickEvent();
+        assertNotNull(click);
         assertEquals(ClickEvent.Action.RUN_COMMAND, click.action());
         int before = messages.size();
         server.command(player, command(click).substring("/minekumusic ".length()).split(" "));
-        await(() -> messages.size() > before); return messages.getLast().lines;
+        await(() -> messages.size() > before);
+        return messages.getLast().lines;
     }
     @Test void helpHasOneColoredHeadingAndCorrectClickActions() {
         List<Component> help = MusicCommands.help(player, MusicCommands.Mode.FOLIA, "");
@@ -107,11 +114,13 @@ class MusicChatTest {
         Files.writeString(directory.resolve("messages.properties"), "join.button=一起听\ncolor.action=green\nrequest.announcement=<primary>{player} 选择了 {song}，频道 {channel}，歌手 {artists}</primary>\n");
         Component customized = MusicChat.requestAnnouncement(MusicMessages.load(directory), "Fixture channel", "Synthetic player", track);
         Component customJoin = button(List.of(customized), "一起听");
-        assertEquals(GREEN, customJoin.color()); assertEquals(join.clickEvent(), customJoin.clickEvent());
+        assertEquals(GREEN, customJoin.color());
+        assertEquals(join.clickEvent(), customJoin.clickEvent());
         assertTrue(MusicChat.plain(customized).contains("选择了"));
     }
     @Test void searchButtonsPageThroughTenResultsAndUseStableSongIds() throws Exception {
-        start(); List<Component> first = search("first query");
+        start();
+        List<Component> first = search("first query");
         assertEquals(10, clicks(first).stream().filter(c -> command(c).startsWith("/minekumusic request ")).count());
         assertNull(button(first, "上一页").clickEvent());
         assertTrue(clicks(first).contains(ClickEvent.runCommand("/minekumusic request 101")));
@@ -127,7 +136,8 @@ class MusicChatTest {
         assertTrue(messages.stream().allMatch(m -> m.player.equals(player.id())));
     }
     @Test void oldNavigationExpiresAfterAnotherSearchOrDisconnect() throws Exception {
-        start(); List<Component> first = search("old query");
+        start();
+        List<Component> first = search("old query");
         List<Component> current = search("new query");
         String oldClick = command(button(first, "下一页").clickEvent());
         server.command(player, oldClick.substring("/minekumusic ".length()).split(" "));
@@ -141,9 +151,12 @@ class MusicChatTest {
         assertEquals(2, searches.size());
     }
     @Test void failedPageCanBeRetriedAndEmptyResultsHaveNoRequestButtons() throws Exception {
-        start(); List<Component> first = search("retry query");
-        failNext.set(true); List<Component> error = clickPage(first, "下一页");
-        assertTrue(plain(error).getFirst().contains("搜索失败")); assertEquals(RED, error.getFirst().color());
+        start();
+        List<Component> first = search("retry query");
+        failNext.set(true);
+        List<Component> error = clickPage(first, "下一页");
+        assertTrue(plain(error).getFirst().contains("搜索失败"));
+        assertEquals(RED, error.getFirst().color());
         List<Component> retried = clickPage(first, "下一页");
         assertTrue(clicks(retried).contains(ClickEvent.runCommand("/minekumusic request 111")));
         List<Component> empty = search("empty");
@@ -170,6 +183,7 @@ class MusicChatTest {
         start();
         var denied = new MusicServer.Peer(player.id(), player.name(), false, false, false, false);
         server.command(denied, new String[]{"search", "fixture"});
-        await(() -> !notices.isEmpty()); assertTrue(searches.isEmpty());
+        await(() -> !notices.isEmpty());
+        assertTrue(searches.isEmpty());
     }
 }

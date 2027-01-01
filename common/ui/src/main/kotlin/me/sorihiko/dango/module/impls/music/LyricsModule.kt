@@ -374,7 +374,7 @@ class LyricsModule : Module() {
         val platform = DangoClient.platform
         Dance.tapTick(platform.inGame && platform.isMouseDown(0), platform.inGame)
         if (!enabled) return
-        rainbowPhase = ((System.nanoTime() / 1_000_000_000.0 * rainbowSpeed.value) % 1.0).toFloat()
+        rainbowPhase = (System.nanoTime() / 1_000_000_000.0 * rainbowSpeed.value % 1.0).toFloat()
         // 歌词字体：选了就换（同一个文件不会重复加载）
         DangoClient.gfx.text.lyricFont(if (smoothFont.get()) LyricFonts.file(lyricFont.value) else null)
         updateClock()
@@ -733,7 +733,7 @@ class LyricsModule : Module() {
 
     /** 由 (字序号, 第几帧, 种类) 得到一个固定的 -1..1 随机数：同一帧里不管画几遍（发光层、本体）结果都一样 */
     private fun hashRand(k: Int, frame: Long, salt: Int, seed: Int): Float {
-        var h = k * 73856093 xor (frame * 19349663L).toInt() xor (salt * 83492791) xor seed
+        var h = k * 73856093 xor (frame * 19349663L).toInt() xor salt * 83492791 xor seed
         h = h xor (h ushr 13)
         h *= 0x5bd1e995
         h = h xor (h ushr 15)

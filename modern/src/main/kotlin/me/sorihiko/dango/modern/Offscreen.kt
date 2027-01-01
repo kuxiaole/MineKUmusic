@@ -272,7 +272,7 @@ internal class PixelFont(private val sheets: List<Sheet>) {
                             for (cx in cellW - 1 downTo 0) {
                                 var solid = false
                                 for (cy in 0 until cellH) {
-                                    if ((pixels[(r * cellH + cy) * iw + col * cellW + cx] ushr 24) != 0) {
+                                    if (pixels[(r * cellH + cy) * iw + col * cellW + cx] ushr 24 != 0) {
                                         solid = true
                                         break
                                     }

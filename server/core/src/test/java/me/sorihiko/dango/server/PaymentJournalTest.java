@@ -15,40 +15,82 @@ class PaymentJournalTest {
     @TempDir Path directory;
     private Payment payment() { return new Payment(UUID.randomUUID().toString(), UUID.randomUUID(), "Synthetic payer", new BigDecimal("10.25"), "fixture-backend", System.currentTimeMillis()); }
     private Result result(CompletionStage<Result> future) throws Exception { return future.toCompletableFuture().get(5, TimeUnit.SECONDS); }
-    private void stop(PaymentJournal journal) throws Exception { journal.close(); journal.termination().toCompletableFuture().get(5, TimeUnit.SECONDS); }
+    private void stop(PaymentJournal journal) throws Exception {
+        journal.close();
+        journal.termination().toCompletableFuture().get(5, TimeUnit.SECONDS);
+    }
 
     @Test void concurrentRetriesAndRestartUseOneWithdrawal() throws Exception {
-        AtomicInteger calls = new AtomicInteger(); Payment payment = payment();
-        PaymentJournal journal = new PaymentJournal(directory); CompletableFuture<Result> response = new CompletableFuture<>();
-        var first = journal.charge(payment, p -> { calls.incrementAndGet(); return response; });
-        var retry = journal.charge(payment, p -> { calls.incrementAndGet(); return response; });
-        response.complete(Result.paid()); assertEquals(Status.PAID, result(first).status()); assertEquals(Status.PAID, result(retry).status()); stop(journal);
+        AtomicInteger calls = new AtomicInteger();
+        Payment payment = payment();
+        PaymentJournal journal = new PaymentJournal(directory);
+        CompletableFuture<Result> response = new CompletableFuture<>();
+        var first = journal.charge(payment, p -> {
+            calls.incrementAndGet();
+            return response;
+        });
+        var retry = journal.charge(payment, p -> {
+            calls.incrementAndGet();
+            return response;
+        });
+        response.complete(Result.paid());
+        assertEquals(Status.PAID, result(first).status());
+        assertEquals(Status.PAID, result(retry).status());
+        stop(journal);
         PaymentJournal restarted = new PaymentJournal(directory);
-        assertEquals(Status.PAID, result(restarted.charge(payment, p -> { calls.incrementAndGet(); return response; })).status());
-        assertEquals(1, calls.get()); stop(restarted);
+        assertEquals(Status.PAID, result(restarted.charge(payment, p -> {
+            calls.incrementAndGet();
+            return response;
+        })).status());
+        assertEquals(1, calls.get());
+        stop(restarted);
     }
     @Test void interruptedWithdrawalNeedsReviewInsteadOfChargingAgain() throws Exception {
-        Payment payment = payment(); PaymentJournal journal = new PaymentJournal(directory); CountDownLatch started = new CountDownLatch(1);
-        journal.charge(payment, p -> { started.countDown(); return new CompletableFuture<>(); });
-        assertTrue(started.await(5, TimeUnit.SECONDS)); stop(journal);
-        AtomicInteger repeated = new AtomicInteger(); PaymentJournal restarted = new PaymentJournal(directory);
-        assertEquals(Status.UNKNOWN, result(restarted.charge(payment, p -> { repeated.incrementAndGet(); return CompletableFuture.completedFuture(Result.paid()); })).status());
+        Payment payment = payment();
+        PaymentJournal journal = new PaymentJournal(directory);
+        CountDownLatch started = new CountDownLatch(1);
+        journal.charge(payment, p -> {
+            started.countDown();
+            return new CompletableFuture<>();
+        });
+        assertTrue(started.await(5, TimeUnit.SECONDS));
+        stop(journal);
+        AtomicInteger repeated = new AtomicInteger();
+        PaymentJournal restarted = new PaymentJournal(directory);
+        assertEquals(Status.UNKNOWN, result(restarted.charge(payment, p -> {
+            repeated.incrementAndGet();
+            return CompletableFuture.completedFuture(Result.paid());
+        })).status());
         assertEquals(Status.PAID, result(restarted.reconcile(payment.id(), true)).status());
-        assertEquals(Status.PAID, result(restarted.charge(payment, p -> { repeated.incrementAndGet(); return CompletableFuture.completedFuture(Result.paid()); })).status());
-        assertEquals(0, repeated.get()); stop(restarted);
+        assertEquals(Status.PAID, result(restarted.charge(payment, p -> {
+            repeated.incrementAndGet();
+            return CompletableFuture.completedFuture(Result.paid());
+        })).status());
+        assertEquals(0, repeated.get());
+        stop(restarted);
     }
     @Test void knownRejectionIsRemembered() throws Exception {
-        Payment payment = payment(); PaymentJournal journal = new PaymentJournal(directory); AtomicInteger calls = new AtomicInteger();
+        Payment payment = payment();
+        PaymentJournal journal = new PaymentJournal(directory);
+        AtomicInteger calls = new AtomicInteger();
         for (int i = 0; i < 2; i++) assertEquals(Status.REJECTED, result(journal.charge(payment, p -> {
-            calls.incrementAndGet(); return CompletableFuture.completedFuture(Result.rejected("Synthetic insufficient balance"));
+            calls.incrementAndGet();
+            return CompletableFuture.completedFuture(Result.rejected("Synthetic insufficient balance"));
         })).status());
-        assertEquals(1, calls.get()); stop(journal);
+        assertEquals(1, calls.get());
+        stop(journal);
     }
     @Test void expiredUndeliveredPaymentDoesNotWithdraw() throws Exception {
-        Payment fresh = payment(); Payment expired = new Payment(fresh.id(), fresh.playerId(), fresh.playerName(), fresh.amount(), fresh.backend(), System.currentTimeMillis() - 180000);
-        PaymentJournal journal = new PaymentJournal(directory); AtomicInteger calls = new AtomicInteger();
-        assertEquals(Status.REJECTED, result(journal.charge(expired, p -> { calls.incrementAndGet(); return CompletableFuture.completedFuture(Result.paid()); })).status());
-        assertEquals(0, calls.get()); stop(journal);
+        Payment fresh = payment();
+        Payment expired = new Payment(fresh.id(), fresh.playerId(), fresh.playerName(), fresh.amount(), fresh.backend(), System.currentTimeMillis() - 180000);
+        PaymentJournal journal = new PaymentJournal(directory);
+        AtomicInteger calls = new AtomicInteger();
+        assertEquals(Status.REJECTED, result(journal.charge(expired, p -> {
+            calls.incrementAndGet();
+            return CompletableFuture.completedFuture(Result.paid());
+        })).status());
+        assertEquals(0, calls.get());
+        stop(journal);
     }
     @Test void bridgePreservesPaymentAndReceiptAcrossSerialization() {
         EconomyWire wire = new EconomyWire("synthetic-test-bridge-secret-not-a-real-credential");
@@ -92,13 +134,17 @@ class PaymentJournalTest {
         try {
             CountDownLatch started = new CountDownLatch(1);
             CompletableFuture<Result> receipt = new CompletableFuture<>();
-            var charge = journal.charge(payer, p -> { started.countDown(); return receipt; });
+            var charge = journal.charge(payer, p -> {
+                started.countDown();
+                return receipt;
+            });
             assertTrue(started.await(5, TimeUnit.SECONDS));
             Files.move(log, saved);
             Files.createDirectory(log);
             receipt.complete(Result.paid());
             assertEquals(Status.UNKNOWN, result(charge).status());
-            Files.delete(log); Files.move(saved, log);
+            Files.delete(log);
+            Files.move(saved, log);
             assertEquals(Status.PAID, result(journal.charge(payer, p -> fail("Already withdrawn"))).status());
         } finally { stop(journal); }
         PaymentJournal restarted = new PaymentJournal(directory);
@@ -142,7 +188,8 @@ class PaymentJournalTest {
         Payment paid = payment(), pending = payment();
         Path log = directory.resolve("payments.jsonl");
         var entry = new LinkedHashMap<String, Object>();
-        entry.put("payment", pending); entry.put("result", null);
+        entry.put("payment", pending);
+        entry.put("result", null);
         StringBuilder data = new StringBuilder(GSON.toJson(entry)).append('\n');
         for (int i = 1; i < 1024; i++)
             data.append(GSON.toJson(Map.of("payment", i == 1 ? paid : payment(), "result", Result.paid()))).append('\n');

@@ -53,9 +53,13 @@ subprojects {
 
     val shared = rootProject.file("../modern/src")
     extensions.configure<KotlinJvmProjectExtension> {
-        sourceSets.getByName("main").kotlin.srcDir(rootProject.file("src/main/kotlin"))
-        sourceSets.getByName("main").kotlin.srcDir(shared.resolve("main/kotlin"))
-        sourceSets.getByName("main").kotlin.srcDir(shared.resolve("mc$compat/kotlin"))
+        val main = sourceSets.getByName("main").kotlin
+        main.srcDir(rootProject.file("src/main/kotlin"))
+        main.srcDir(shared.resolve("main/kotlin"))
+        main.srcDir(shared.resolve("mc$compat/kotlin"))
+        // 26.2 和 26.3 使用相同的渲染流程，图形 API 的包名由各自的 McCompat 适配。
+        if (compat == "26.2" || compat == "26.3") main.srcDir(rootProject.file("src/mc26.2-26.3/kotlin"))
+        if (compat == "26.3" || compat == "26.4") main.srcDir(rootProject.file("src/sdl/kotlin"))
         sourceSets.getByName("test").kotlin.srcDir(shared.resolve("test/kotlin"))
         compilerOptions { jvmTarget.set(JvmTarget.fromTarget(javaVersion.toString())) }
     }

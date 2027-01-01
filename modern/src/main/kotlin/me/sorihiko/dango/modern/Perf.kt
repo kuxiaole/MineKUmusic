@@ -50,7 +50,7 @@ internal object Perf {
         GL33.glQueryCounter(q[1], GL33.GL_TIMESTAMP)
         s.pending.addLast(q)
         s.cpuNs += System.nanoTime() - s.startNs
-        s.draws += (Imm.glDraws - s.startDraws)
+        s.draws += Imm.glDraws - s.startDraws
         s.count++
         collect(s)
     }

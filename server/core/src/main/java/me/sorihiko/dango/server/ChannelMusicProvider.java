@@ -8,7 +8,10 @@ import java.util.List;
 public final class ChannelMusicProvider implements MusicProvider {
     private final NeteaseProvider netease;
     private final Path directory;
-    public ChannelMusicProvider(Path directory) { this.directory = directory; netease = new NeteaseProvider(directory); }
+    public ChannelMusicProvider(Path directory) {
+        this.directory = directory;
+        netease = new NeteaseProvider(directory);
+    }
     @Override public List<String> sources() { return List.of("netease", "qq"); }
     @Override public Search search(String query, int page, int size) throws Exception { return netease.search(query, page, size); }
     @Override public Audio resolve(long id) throws Exception { return netease.resolve(id); }
@@ -27,7 +30,11 @@ public final class ChannelMusicProvider implements MusicProvider {
         if (playback == null || playback.getTrialOnly() || details.getDurationMs() <= 0)
             throw new IllegalStateException("This song has no complete MP3 available for channel playback");
         List<SourceLyricLine> lyrics;
-        try { lyrics = api.lyrics(song.nativeId); } catch (Exception ignored) { lyrics = List.of(); }
+        try {
+            lyrics = api.lyrics(song.nativeId);
+        } catch (Exception ignored) {
+            lyrics = List.of();
+        }
         StringBuilder lrc = new StringBuilder(), yrc = new StringBuilder();
         for (SourceLyricLine line : lyrics) {
             long at = line.getTimeMs();

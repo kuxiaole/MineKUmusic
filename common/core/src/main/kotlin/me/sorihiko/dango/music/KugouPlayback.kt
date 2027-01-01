@@ -71,7 +71,7 @@ internal class KugouPlayback @JvmOverloads constructor(
                 else -> emptySequence<String>()
             }
         }.flatMap { it.split(Regex(",\\s*(?=https?://)")).asSequence() }.map { it.trim() }
-            .filter { (it.startsWith("https://") || it.startsWith("http://")) }.distinct().take(3).toList()
+            .filter { it.startsWith("https://") || it.startsWith("http://") }.distinct().take(3).toList()
         val ms = data.number("timelength").takeIf { it > 0 } ?: data.number("timeLength") * 1000
         val cover = data.text("sizable_cover").ifEmpty { data.text("img") }.replace("{size}", "300")
         if (cover.isNotEmpty()) track.coverUrl = cover

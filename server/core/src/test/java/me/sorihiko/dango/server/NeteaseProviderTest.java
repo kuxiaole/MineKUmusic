@@ -48,7 +48,10 @@ class NeteaseProviderTest {
         provider = new NeteaseProvider(directory, origin);
     }
 
-    @AfterEach void stop() { if (provider != null) provider.close(); if (fixture != null) fixture.stop(0); }
+    @AfterEach void stop() {
+        if (provider != null) provider.close();
+        if (fixture != null) fixture.stop(0);
+    }
 
     private void login(String session) throws Exception {
         Files.writeString(directory.resolve("netease-cookie.json"), MusicProtocol.GSON.toJson(List.of(Map.of("name", "MUSIC_U", "value", session))));
@@ -72,21 +75,27 @@ class NeteaseProviderTest {
                 """);
         MusicProvider.Audio audio = provider.resolve(101);
         provider.search("fixture", 0);
-        assertEquals(4, cookies.size()); assertTrue(cookies.stream().allMatch(login::equals));
-        assertEquals(101, audio.track().id); assertEquals("[00:01.00]Synthetic lyrics", audio.lrc());
+        assertEquals(4, cookies.size());
+        assertTrue(cookies.stream().allMatch(login::equals));
+        assertEquals(101, audio.track().id);
+        assertEquals("[00:01.00]Synthetic lyrics", audio.lrc());
         String output = MusicProtocol.GSON.toJson(audio);
-        assertFalse(output.contains("MUSIC_U")); assertFalse(output.contains("synthetic-entitled-session"));
+        assertFalse(output.contains("MUSIC_U"));
+        assertFalse(output.contains("synthetic-entitled-session"));
     }
 
     @Test void cookieChangesArePickedUpWithoutRecreatingProvider() throws Exception {
-        login("synthetic-first"); provider.resolve(101);
-        login("synthetic-second"); provider.resolve(101);
+        login("synthetic-first");
+        provider.resolve(101);
+        login("synthetic-second");
+        provider.resolve(101);
         assertEquals(List.of("MUSIC_U=synthetic-first", "MUSIC_U=synthetic-first", "MUSIC_U=synthetic-first",
                 "MUSIC_U=synthetic-second", "MUSIC_U=synthetic-second", "MUSIC_U=synthetic-second"), cookies);
     }
 
     @Test void absentCookieKeepsAnonymousPlaybackWorking() throws Exception {
-        assertNotNull(provider.resolve(101)); assertTrue(cookies.stream().allMatch(String::isEmpty));
+        assertNotNull(provider.resolve(101));
+        assertTrue(cookies.stream().allMatch(String::isEmpty));
     }
 
     @Test void previewIsRejectedEvenWithConfiguredLogin() throws Exception {

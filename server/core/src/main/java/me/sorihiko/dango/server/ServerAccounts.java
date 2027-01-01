@@ -28,7 +28,10 @@ final class ServerAccounts implements AutoCloseable {
     }
     static final class Failure extends IllegalStateException {
         final String state;
-        Failure(String state, String message) { super(message); this.state = state; }
+        Failure(String state, String message) {
+            super(message);
+            this.state = state;
+        }
     }
     private final Path directory;
     private final Executor io, disk;
@@ -43,9 +46,15 @@ final class ServerAccounts implements AutoCloseable {
     }
     ServerAccounts(Path directory, Executor io, Executor disk, Consumer<Runnable> dispatch, Runnable changed,
                    Function<NativeAccount, AccountMembership.Result> verifier, LongSupplier clock) {
-        this.directory = directory; this.io = io; this.disk = disk; this.dispatch = dispatch;
-        this.changed = changed; this.verifier = verifier; this.clock = clock;
-        slots.put("netease", new Slot("netease")); slots.put("qq", new Slot("qq"));
+        this.directory = directory;
+        this.io = io;
+        this.disk = disk;
+        this.dispatch = dispatch;
+        this.changed = changed;
+        this.verifier = verifier;
+        this.clock = clock;
+        slots.put("netease", new Slot("netease"));
+        slots.put("qq", new Slot("qq"));
     }
     private Slot slot(String source) {
         Slot slot = slots.get(source);
@@ -67,7 +76,9 @@ final class ServerAccounts implements AutoCloseable {
         return c != null && player.toString().equals(c.playerId);
     }
     String discount(UUID player, String source) {
-        Slot slot = slot(source); Contribution c = slot.contribution; long now = clock.getAsLong();
+        Slot slot = slot(source);
+        Contribution c = slot.contribution;
+        long now = clock.getAsLong();
         if (slot.writing || c == null || !player.toString().equals(c.playerId) || c.verifiedAt <= 0 || now >= c.expiresAt) return "";
         return slot.state.equals("valid") || slot.state.equals("unavailable") && now < c.verifiedAt + GRACE_MS ? slot.generation : "";
     }
@@ -80,7 +91,9 @@ final class ServerAccounts implements AutoCloseable {
         for (Slot slot : slots.values()) {
             Contribution c = slot.contribution;
             JsonObject row = new JsonObject();
-            row.addProperty("source", slot.source); row.addProperty("generation", slot.generation); row.addProperty("state", state(slot));
+            row.addProperty("source", slot.source);
+            row.addProperty("generation", slot.generation);
+            row.addProperty("state", state(slot));
             row.addProperty("contributorName", c == null ? "" : c.playerName);
             row.addProperty("ownContribution", contributor(viewer, slot.source));
             row.addProperty("canShare", canContribute(slot.source));
@@ -88,7 +101,8 @@ final class ServerAccounts implements AutoCloseable {
             row.addProperty("free", !discount(viewer, slot.source).isEmpty());
             row.addProperty("graceRemainingMs", c != null && slot.state.equals("unavailable")
                     ? Math.max(0, Math.min(c.expiresAt, c.verifiedAt + GRACE_MS) - clock.getAsLong()) : 0);
-            row.addProperty("busy", slot.writing); accounts.add(row);
+            row.addProperty("busy", slot.writing);
+            accounts.add(row);
         }
         return accounts;
     }
@@ -101,7 +115,8 @@ final class ServerAccounts implements AutoCloseable {
         if (closed.get()) return CompletableFuture.failedFuture(new CancellationException());
         if (slot.checking != null) return slot.checking;
         if (slot.writing) return CompletableFuture.failedFuture(new Failure("changed", "The music account is changing. Please retry."));
-        CompletableFuture<Void> future = new CompletableFuture<>(); slot.checking = future;
+        CompletableFuture<Void> future = new CompletableFuture<>();
+        slot.checking = future;
         String generation = slot.generation;
         CompletableFuture.supplyAsync(() -> {
             try {
@@ -119,7 +134,11 @@ final class ServerAccounts implements AutoCloseable {
             }
         }, io).whenComplete((probe, error) -> dispatch.accept(() -> {
             if (slot.checking != future) return;
-            if (closed.get() || slot.writing || !slot.generation.equals(generation)) { slot.checking = null; future.complete(null); return; }
+            if (closed.get() || slot.writing || !slot.generation.equals(generation)) {
+                slot.checking = null;
+                future.complete(null);
+                return;
+            }
             apply(slot, error == null ? probe : new Probe(null, AccountMembership.Result.temporary()));
             slot.nextCheck = clock.getAsLong() + CHECK_MS;
             Contribution saved = slot.contribution;
@@ -132,15 +151,18 @@ final class ServerAccounts implements AutoCloseable {
             }, disk).whenComplete((ignored, saveError) -> dispatch.accept(() -> {
                 if (saveError != null && slot.generation.equals(appliedGeneration) && !slot.writing) slot.state = "unavailable";
                 if (slot.checking == future) slot.checking = null;
-                changed.run(); future.complete(null);
+                changed.run();
+                future.complete(null);
             }));
         }));
         return future;
     }
     private void apply(Slot slot, Probe probe) {
-        Read read = probe.read; AccountMembership.Result result = probe.result;
+        Read read = probe.read;
+        AccountMembership.Result result = probe.result;
         if (read != null) {
-            slot.fingerprint = read.fingerprint; slot.contribution = read.contribution;
+            slot.fingerprint = read.fingerprint;
+            slot.contribution = read.contribution;
             slot.generation = read.contribution == null ? read.fingerprint : read.contribution.generation;
             if (read.fingerprint.isEmpty() || read.account == null) {
                 slot.state = !read.fingerprint.isEmpty() && result.status() == AccountMembership.Status.TEMPORARY ? "unavailable" : "missing";
@@ -162,13 +184,19 @@ final class ServerAccounts implements AutoCloseable {
             slot.generation = old.generation;
         }
         slot.state = switch (result.status()) {
-            case VALID -> "valid"; case INVALID -> "invalid"; case NON_MEMBER -> "nonMember"; case TEMPORARY -> "unavailable";
+            case VALID -> "valid";
+            case INVALID -> "invalid";
+            case NON_MEMBER -> "nonMember";
+            case TEMPORARY -> "unavailable";
         };
     }
     CompletionStage<Void> accept(ServerLogins.Request request, NativeAccount account, BooleanSupplier beginCommit) {
         CompletableFuture<Void> future = new CompletableFuture<>();
         CompletableFuture.supplyAsync(() -> verifier.apply(account), io).whenComplete((membership, error) -> dispatch.accept(() -> {
-            if (closed.get()) { future.completeExceptionally(new CancellationException()); return; }
+            if (closed.get()) {
+                future.completeExceptionally(new CancellationException());
+                return;
+            }
             Slot slot = slot(request.source());
             if (error != null || membership == null) membershipFailure(future, "unavailable", "Membership verification is temporarily unavailable. Please retry.");
             else if (request.shared() && (membership.status() != AccountMembership.Status.VALID || membership.expiresAt() <= clock.getAsLong())) {
@@ -179,7 +207,8 @@ final class ServerAccounts implements AutoCloseable {
                 membershipFailure(future, "changed", "The server music account has changed. Please refresh.");
             } else if (!beginCommit.getAsBoolean()) future.completeExceptionally(new CancellationException());
             else {
-                slot.writing = true; changed.run();
+                slot.writing = true;
+                changed.run();
                 String expected = slot.fingerprint;
                 CompletableFuture.supplyAsync(() -> {
                     try {
@@ -193,18 +222,28 @@ final class ServerAccounts implements AutoCloseable {
                             Contribution saved = new Contribution(fingerprint(request.source()), UUID.randomUUID().toString(),
                                     request.shared() ? request.player().toString() : "", request.shared() ? request.name() : "",
                                     membership.userId(), membership.expiresAt(), membership.status() == AccountMembership.Status.VALID ? clock.getAsLong() : 0);
-                            StateFiles.write(meta, GSON.toJson(saved)); return saved;
+                            StateFiles.write(meta, GSON.toJson(saved));
+                            return saved;
                         } catch (Exception failure) {
-                            restore(cookie, previousCookie); restore(meta, previousMeta); throw failure;
+                            restore(cookie, previousCookie);
+                            restore(meta, previousMeta);
+                            throw failure;
                         }
                     } catch (Exception e) { throw new CompletionException(e); }
                 }, disk).whenComplete((saved, failure) -> dispatch.accept(() -> {
-                    slot.writing = false; slot.nextCheck = clock.getAsLong() + CHECK_MS;
+                    slot.writing = false;
+                    slot.nextCheck = clock.getAsLong() + CHECK_MS;
                     if (failure == null) {
-                        slot.contribution = saved; slot.fingerprint = saved.fingerprint; slot.generation = saved.generation;
+                        slot.contribution = saved;
+                        slot.fingerprint = saved.fingerprint;
+                        slot.generation = saved.generation;
                         slot.state = membership.status() == AccountMembership.Status.VALID ? "valid" : "nonMember";
                         future.complete(null);
-                    } else { slot.state = "checking"; slot.nextCheck = 0; membershipFailure(future, "error", "Could not save the shared music account. Please retry."); }
+                    } else {
+                        slot.state = "checking";
+                        slot.nextCheck = 0;
+                        membershipFailure(future, "error", "Could not save the shared music account. Please retry.");
+                    }
                     changed.run();
                 }));
             }
@@ -215,8 +254,10 @@ final class ServerAccounts implements AutoCloseable {
         Slot slot = slot(source);
         if (slot.writing || !slot.generation.equals(generation)) throw new Failure("changed", "The server music account has changed. Please refresh.");
         if (!admin && !contributor(player, source)) throw new IllegalArgumentException("You can only withdraw your own shared music account.");
-        slot.writing = true; changed.run();
-        String expected = slot.fingerprint; CompletableFuture<Void> future = new CompletableFuture<>();
+        slot.writing = true;
+        changed.run();
+        String expected = slot.fingerprint;
+        CompletableFuture<Void> future = new CompletableFuture<>();
         CompletableFuture.supplyAsync(() -> {
             try {
                 if (closed.get() || !expected.equals(fingerprint(source))) throw new CancellationException();
@@ -227,9 +268,14 @@ final class ServerAccounts implements AutoCloseable {
                 return fingerprint(source);
             } catch (Exception e) { throw new CompletionException(e); }
         }, disk).whenComplete((fingerprint, error) -> dispatch.accept(() -> {
-            slot.writing = false; slot.contribution = null; slot.generation = error == null ? fingerprint : ""; slot.fingerprint = slot.generation; slot.nextCheck = 0;
+            slot.writing = false;
+            slot.contribution = null;
+            slot.generation = error == null ? fingerprint : "";
+            slot.fingerprint = slot.generation;
+            slot.nextCheck = 0;
             slot.state = error == null ? "missing" : "checking";
-            if (error == null) future.complete(null); else membershipFailure(future, "error", "Could not remove the music account. Please retry.");
+            if (error == null) future.complete(null);
+            else membershipFailure(future, "error", "Could not remove the music account. Please retry.");
             changed.run();
         }));
         return future;

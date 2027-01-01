@@ -298,12 +298,11 @@ object ListenParty {
                         error = connectError(candidate, "加入失败（" + candidate.lastStatus + "）")
                         continue
                     }
-                    if (!got.isJsonObject) {
-                        if (error.isEmpty()) error = "房间 $c 不存在"
-                        continue
+                    if (got.isJsonObject) {
+                        found = candidate to got
+                        break
                     }
-                    found = candidate to got
-                    break
+                    if (error.isEmpty()) error = "房间 $c 不存在"
                 }
                 val (net, room) = found ?: return@execute fail(error.ifEmpty { "房间 $c 不存在" })
                 transport = net
@@ -621,7 +620,8 @@ object ListenParty {
                 val target = r.pos + travel
                 val here = MusicPlayer.positionMs
                 if (r.op != PartyRequest.SEEK && abs(here - target) < 1500) {
-                    if ((st == MusicPlayer.State.PLAYING) != play) MusicPlayer.togglePause()
+                    val isPlaying = st == MusicPlayer.State.PLAYING
+                    if (isPlaying != play) MusicPlayer.togglePause()
                 } else {
                     MusicPlayer.syncTo(target, play)
                 }

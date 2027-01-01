@@ -25,7 +25,10 @@ while ($true) {
                 elseif ($cmd -eq 'next') { $null = $cur.TrySkipNextAsync() }
                 elseif ($cmd -eq 'prev') { $null = $cur.TrySkipPreviousAsync() }
                 elseif ($cmd -like 'seek *') { $null = $cur.TryChangePlaybackPositionAsync([long]$cmd.Substring(5) * 10000) }
-            } catch {}
+            } catch {
+                # A media session can disappear between polls. Keep stdout reserved for JSON.
+                [Console]::Error.WriteLine("Media control failed: " + $_.Exception.Message)
+            }
         }
         $pending = $stdin.ReadLineAsync()
     }

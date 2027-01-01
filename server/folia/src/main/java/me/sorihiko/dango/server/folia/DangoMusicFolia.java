@@ -24,7 +24,10 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
     private Path directory;
     private volatile ServerConfig config;
     private volatile MusicMessages language = MusicMessages.defaults();
-    private MusicMessages messages() { MusicServer current = music; return current == null ? language : current.messages(); }
+    private MusicMessages messages() {
+        MusicServer current = music;
+        return current == null ? language : current.messages();
+    }
     private void tellKey(UUID id, String key, Object... args) { notice(id, messages().render(key, args)); }
     private final AtomicBoolean reloading = new AtomicBoolean();
     private final AtomicBoolean bridgeWarningShown = new AtomicBoolean();
@@ -52,7 +55,9 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
                         if (!message.type().equals("charge")) return;
                         economy.charge(message.payment()).thenAccept(result -> {
                             byte[] response = wire.encode(new EconomyWire.Message("receipt", message.payment(), result));
-                            atPlayer(carrier, () -> { if (carrier.isOnline()) carrier.sendPluginMessage(this, EconomyWire.CHANNEL, response); });
+                            atPlayer(carrier, () -> {
+                                if (carrier.isOnline()) carrier.sendPluginMessage(this, EconomyWire.CHANNEL, response);
+                            });
                         });
                     } catch (IllegalArgumentException error) {
                         if (bridgeWarningShown.compareAndSet(false, true))
@@ -67,7 +72,10 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
                     byte[] copy = bytes.clone();
                     atPlayer(player, () -> {
                         MusicServer current = music;
-                        if (current != null) { players.put(player.getUniqueId(), player); current.receive(peer(player), copy); }
+                        if (current != null) {
+                            players.put(player.getUniqueId(), player);
+                            current.receive(peer(player), copy);
+                        }
                     });
                 });
             }
@@ -84,7 +92,9 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
     }
     private void atPlayer(Player player, Runnable task) {
         if (!isEnabled()) return;
-        player.getScheduler().run(this, ignored -> { if (isEnabled()) task.run(); }, null);
+        player.getScheduler().run(this, ignored -> {
+            if (isEnabled()) task.run();
+        }, null);
     }
     private MusicServer.Peer peer(Player player) {
         return new MusicServer.Peer(player.getUniqueId(), player.getName(), player.hasPermission("dangomusic.use"),
@@ -92,8 +102,10 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
     }
     @EventHandler public void joined(PlayerJoinEvent event) { players.put(event.getPlayer().getUniqueId(), event.getPlayer()); }
     @EventHandler public void left(PlayerQuitEvent event) {
-        UUID id = event.getPlayer().getUniqueId(); players.remove(id);
-        MusicServer current = music; if (current != null) current.disconnect(id);
+        UUID id = event.getPlayer().getUniqueId();
+        players.remove(id);
+        MusicServer current = music;
+        if (current != null) current.disconnect(id);
     }
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (sender instanceof Player player) atPlayer(player, () -> dispatch(peer(player), args));
@@ -104,15 +116,30 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
     private MusicCommands.Mode mode() { return config != null && config.economyBridgeOnly() ? MusicCommands.Mode.BRIDGE : MusicCommands.Mode.FOLIA; }
     private void dispatch(MusicServer.Peer peer, String[] args) {
         String name = MusicCommands.name(args);
-        if (!MusicCommands.known(name, mode())) { tellKey(peer.id(), "command.unknown"); return; }
-        if (!MusicCommands.allowed(peer, name, mode())) { tellKey(peer.id(), "command.denied"); return; }
-        if (name.equals("payment")) { reconcilePayment(peer, args); return; }
+        if (!MusicCommands.known(name, mode())) {
+            tellKey(peer.id(), "command.unknown");
+            return;
+        }
+        if (!MusicCommands.allowed(peer, name, mode())) {
+            tellKey(peer.id(), "command.denied");
+            return;
+        }
+        if (name.equals("payment")) {
+            reconcilePayment(peer, args);
+            return;
+        }
         if (mode() == MusicCommands.Mode.BRIDGE) {
             if (name.equals("help")) {
-                if (args.length > 2) { tellKey(peer.id(), "command.usage", "usage", MusicCommands.usage(messages(), name)); return; }
+                if (args.length > 2) {
+                    tellKey(peer.id(), "command.usage", "usage", MusicCommands.usage(messages(), name));
+                    return;
+                }
                 chat(peer.id(), MusicCommands.help(messages(), peer, mode(), args.length == 2 ? args[1] : ""));
             } else if (name.equals("reload")) {
-                if (args.length != 1) { tellKey(peer.id(), "command.usage", "usage", MusicCommands.usage(messages(), name)); return; }
+                if (args.length != 1) {
+                    tellKey(peer.id(), "command.usage", "usage", MusicCommands.usage(messages(), name));
+                    return;
+                }
                 reloadBridge(peer);
             }
             return;
@@ -130,7 +157,10 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
         return current == null ? MusicCommands.suggest(peer, mode(), args, MusicCommands.Snapshot.EMPTY) : current.suggest(peer, args, mode());
     }
     private void reloadBridge(MusicServer.Peer peer) {
-        if (!reloading.compareAndSet(false, true)) { tellKey(peer.id(), "reload.busy"); return; }
+        if (!reloading.compareAndSet(false, true)) {
+            tellKey(peer.id(), "reload.busy");
+            return;
+        }
         tellKey(peer.id(), "reload.loading");
         getServer().getAsyncScheduler().runNow(this, task -> {
             try {
@@ -157,9 +187,18 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
         return message;
     }
     private void reconcilePayment(MusicServer.Peer peer, String[] args) {
-        if (!peer.admin()) { tellKey(peer.id(), "command.denied"); return; }
-        if (args.length != 3 || !Set.of("paid", "cancel").contains(args[2].toLowerCase(Locale.ROOT))) { tellKey(peer.id(), "payment.usage", "usage", MusicCommands.usage(messages(), "payment")); return; }
-        if (!(economy instanceof VaultPayments vault)) { tellKey(peer.id(), "payment.unavailable"); return; }
+        if (!peer.admin()) {
+            tellKey(peer.id(), "command.denied");
+            return;
+        }
+        if (args.length != 3 || !Set.of("paid", "cancel").contains(args[2].toLowerCase(Locale.ROOT))) {
+            tellKey(peer.id(), "payment.usage", "usage", MusicCommands.usage(messages(), "payment"));
+            return;
+        }
+        if (!(economy instanceof VaultPayments vault)) {
+            tellKey(peer.id(), "payment.unavailable");
+            return;
+        }
         vault.reconcile(args[1], args[2].equalsIgnoreCase("paid")).thenAccept(result -> notice(peer.id(), messages().translated(result.message(), result.status() == EconomyService.Status.PAID)));
     }
     @Override public void send(UUID id, List<byte[]> frames) {
@@ -177,9 +216,14 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
     }
     @Override public void chat(UUID id, List<Component> lines) {
         List<Component> copy = List.copyOf(lines);
-        if (id.equals(MusicServer.console().id())) { copy.forEach(line -> getLogger().info(MusicChat.plain(line))); return; }
+        if (id.equals(MusicServer.console().id())) {
+            copy.forEach(line -> getLogger().info(MusicChat.plain(line)));
+            return;
+        }
         Player player = players.get(id);
-        if (player != null) atPlayer(player, () -> { if (player.isOnline()) copy.forEach(player::sendMessage); });
+        if (player != null) atPlayer(player, () -> {
+            if (player.isOnline()) copy.forEach(player::sendMessage);
+        });
     }
     @Override public void announce(Component content) {
         if (!isEnabled() || music == null) return;
@@ -198,12 +242,14 @@ public final class DangoMusicFolia extends JavaPlugin implements Listener, Music
             metrics.shutdown();
             metrics = null;
         }
-        MusicServer current = music; music = null;
+        MusicServer current = music;
+        music = null;
         if (current != null) current.close();
         economy.close();
         getServer().getAsyncScheduler().cancelTasks(this);
         getServer().getMessenger().unregisterIncomingPluginChannel(this);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
-        HandlerList.unregisterAll((Listener) this); players.clear();
+        HandlerList.unregisterAll((Listener) this);
+        players.clear();
     }
 }

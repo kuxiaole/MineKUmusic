@@ -29,12 +29,17 @@ public final class DangoMusicVelocity implements MusicServer.Endpoint {
     private volatile Metrics metrics;
     private final MinecraftChannelIdentifier channel = MinecraftChannelIdentifier.from(MusicProtocol.CHANNEL);
     private volatile MusicServer music;
-    private MusicMessages messages() { MusicServer current = music; return current == null ? MusicMessages.defaults() : current.messages(); }
+    private MusicMessages messages() {
+        MusicServer current = music;
+        return current == null ? MusicMessages.defaults() : current.messages();
+    }
     private EconomyService economy = EconomyService.UNAVAILABLE;
     private final AtomicBoolean bridgeWarningShown = new AtomicBoolean();
     @Inject public DangoMusicVelocity(ProxyServer proxy, Logger logger, @DataDirectory Path directory,
                                      Metrics.Factory metricsFactory) {
-        this.proxy = proxy; this.logger = logger; this.directory = directory;
+        this.proxy = proxy;
+        this.logger = logger;
+        this.directory = directory;
         this.metricsFactory = metricsFactory;
     }
     @Subscribe public void initialize(ProxyInitializeEvent event) {
@@ -50,7 +55,8 @@ public final class DangoMusicVelocity implements MusicServer.Endpoint {
             proxy.getChannelRegistrar().register(VelocityEconomy.CHANNEL);
             proxy.getCommandManager().register(proxy.getCommandManager().metaBuilder("minekumusic").aliases("music", "kum").plugin(this).build(), new SimpleCommand() {
                 @Override public void execute(Invocation invocation) {
-                    MusicServer current = music; if (current == null) return;
+                    MusicServer current = music;
+                    if (current == null) return;
                     if (invocation.source() instanceof Player player) current.command(peer(player), invocation.arguments(), MusicCommands.Mode.VELOCITY);
                     else if (invocation.source() instanceof ConsoleCommandSource) current.command(MusicServer.console(), invocation.arguments(), MusicCommands.Mode.VELOCITY);
                 }
@@ -92,10 +98,15 @@ public final class DangoMusicVelocity implements MusicServer.Endpoint {
         MusicServer current = music;
         if (current != null && event.getSource() instanceof Player player) current.receive(peer(player), event.getData());
     }
-    @Subscribe public void disconnected(DisconnectEvent event) { MusicServer current = music; if (current != null) current.disconnect(event.getPlayer().getUniqueId()); }
+    @Subscribe public void disconnected(DisconnectEvent event) {
+        MusicServer current = music;
+        if (current != null) current.disconnect(event.getPlayer().getUniqueId());
+    }
     @Override public void send(UUID id, List<byte[]> frames) {
         if (music == null) return;
-        proxy.getPlayer(id).ifPresent(player -> { for (byte[] frame : frames) player.sendPluginMessage(channel, frame); });
+        proxy.getPlayer(id).ifPresent(player -> {
+            for (byte[] frame : frames) player.sendPluginMessage(channel, frame);
+        });
     }
     @Override public void tell(UUID id, String text) {
         notice(id, messages().translated(text, true));
@@ -120,9 +131,12 @@ public final class DangoMusicVelocity implements MusicServer.Endpoint {
     }
     @Override public void log(String message, Throwable error) { logger.warn(message, error); }
     @Subscribe public void shutdown(ProxyShutdownEvent event) {
-        Metrics currentMetrics = metrics; metrics = null;
+        Metrics currentMetrics = metrics;
+        metrics = null;
         if (currentMetrics != null) currentMetrics.shutdown();
-        MusicServer current = music; music = null; if (current != null) current.close();
+        MusicServer current = music;
+        music = null;
+        if (current != null) current.close();
         economy.close();
         proxy.getChannelRegistrar().unregister(VelocityEconomy.CHANNEL);
         proxy.getChannelRegistrar().unregister(channel);

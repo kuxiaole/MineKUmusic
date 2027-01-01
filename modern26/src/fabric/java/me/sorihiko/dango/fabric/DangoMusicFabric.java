@@ -28,7 +28,8 @@ public class DangoMusicFabric implements ClientModInitializer {
             boolean ready = client.getConnection() != null && ClientPlayNetworking.canSend(ServerMusicPayload.TYPE);
             ServerConnectionTracker.tick(ready, bytes -> {
                 if (client.getConnection() == null || !ClientPlayNetworking.canSend(ServerMusicPayload.TYPE)) return false;
-                ClientPlayNetworking.send(new ServerMusicPayload(bytes)); return true;
+                ClientPlayNetworking.send(new ServerMusicPayload(bytes));
+                return true;
             });
             ModernDango.tick();
         });

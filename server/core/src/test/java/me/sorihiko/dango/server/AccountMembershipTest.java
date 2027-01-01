@@ -136,7 +136,8 @@ class AccountMembershipTest {
         for (String kind : new String[]{"associator", "musicPackage"}) {
             var vip = json("{\"code\":200,\"data\":{\"" + kind + "\":{\"expireTime\":1800000060000}}}");
             var result = AccountMembership.netease(identity(), vip, NOW);
-            assertEquals(VALID, result.status()); assertEquals("123", result.userId());
+            assertEquals(VALID, result.status());
+            assertEquals("123", result.userId());
             assertEquals(NON_MEMBER, AccountMembership.netease(identity(), vip, NOW + 60_000).status());
             assertEquals(INVALID, AccountMembership.netease(json("{\"code\":200,\"account\":null}"), vip, NOW).status());
         }

@@ -92,6 +92,26 @@ class ServerMusicTest {
         assertNull(ServerMusic.pendingRequest)
         assertFalse(sent.any { it.get("type").asString == "confirmRequest" })
     }
+    @Test fun rejectedFramesDoNotConsumeAnUnrelatedHistoryRequest() {
+        welcome(history = true)
+        deliver("snapshot", JsonObject().apply { addProperty("revision", 5) })
+        ServerMusic.requestHistory(0)
+        val rid = sent.last().get("requestId").asString
+
+        deliver("snapshot", JsonObject().apply { addProperty("revision", 4) }, rid)
+        assertTrue(ServerMusic.historyLoading)
+        deliver("audio", JsonObject(), rid)
+        assertTrue(ServerMusic.historyLoading)
+        deliver("prefetchAudio", JsonObject(), rid)
+        assertTrue(ServerMusic.historyLoading)
+        deliver("result", JsonObject().apply { addProperty("pending", true) }, rid)
+        assertTrue(ServerMusic.historyLoading)
+
+        deliver("historyPage", historyPage(5, 42), rid)
+        assertFalse(ServerMusic.historyLoading)
+        assertEquals(42L, ServerMusic.history.single().track.id)
+    }
+
     @Test fun historyRejectsOutOfOrderPagesAndOldConnections() {
         welcome(history = true)
         ServerMusic.requestHistory(0); val oldId = sent.last().get("requestId").asString
@@ -638,7 +658,7 @@ class ServerMusicTest {
         deliver("result", JsonObject().apply { addProperty("pending", true); addProperty("message", "Checking") }, rid)
         @Suppress("UNCHECKED_CAST")
         val pending = ServerMusic::class.java.getDeclaredField("pending").apply { isAccessible = true }.get(null) as MutableMap<String, Pair<String, Long>>
-        pending[rid] = "confirmRequest" to (System.nanoTime() - 61_000_000_000L)
+        pending[rid] = "confirmRequest" to System.nanoTime() - 61_000_000_000L
         ServerMusic.tick()
         assertTrue(ServerMusic.requestingSong)
         assertEquals("Checking", ServerMusic.requestFeedback)

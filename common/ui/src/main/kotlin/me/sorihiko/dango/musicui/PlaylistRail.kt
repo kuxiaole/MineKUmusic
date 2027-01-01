@@ -73,16 +73,36 @@ internal class PlaylistRail(private val screen: MusicScreen) {
 
     private fun norm(s: String) = s.lowercase().replace(" ", "")
 
-    fun draw(rail: LayoutBounds) {
-        val ctx = ui.ctx
-        val s = ScreenState
-        ui.card(rail, Theme.CARD, 18f)
-        val x = rail.x + 8f
-        val iw = rail.width - 16f
+    private val rowHeight = 34f
 
-        // 创建 / 收藏 / 专辑
-        val tab = s.libraryTab.coerceIn(0, 2)
-        val seg = LayoutBounds(x, rail.y + 8f, iw, 28f)
+    fun draw(rail: LayoutBounds) {
+        ui.card(rail, Theme.CARD, 18f)
+        val tab = ScreenState.libraryTab.coerceIn(0, 2)
+        val tabs = LayoutBounds(rail.x + 8f, rail.y + 8f, rail.width - 16f, 28f)
+        drawTabs(tabs, tab)
+        filterRect = LayoutBounds(tabs.x, tabs.bottom + 8f, tabs.width, 28f)
+        drawFilter(tab)
+
+        val source = MusicSources.selected
+        val cloudId = CloudDrives.id(source)
+        val all = Library.playlists.filterNot { it.id == cloudId }
+        val liked = all.firstOrNull { it.owned }   // 第一个自己的歌单就是"我喜欢的音乐"
+        val key = norm(filterText)
+        val list = filteredPlaylists(tab, all, key)
+        val top = filterRect.bottom + 8f
+        area = LayoutBounds(rail.x + 4f, top, rail.width - 8f, rail.bottom - 6f - top)
+        val cloud = if (tab == 0 && key.isEmpty()) CloudDrives.entry(source) else null
+        val cloudHeight = if (cloud != null) rowHeight else 0f
+        if (list.isEmpty()) drawEmptyState(tab, source, key, all.isEmpty(), area.y + cloudHeight)
+
+        val total = cloudHeight + list.size * rowHeight
+        val maxScroll = max(0f, total + 6f - area.height)
+        updateScroll(tab, cloud, list, maxScroll)
+        drawRows(tab, cloud, list, liked)
+        if (maxScroll > 0f) drawScrollbar(rail, total, maxScroll)
+    }
+
+    private fun drawTabs(seg: LayoutBounds, tab: Int) {
         ui.card(seg, Theme.CARD, 10f)
         val segW = (seg.width - 4f) / 3f
         if (tabSnap) {
@@ -91,7 +111,7 @@ internal class PlaylistRail(private val screen: MusicScreen) {
             tabSnap = false
         }
         val tp = tabPill.tick(tab.toFloat()).coerceIn(-0.06f, 2.06f)
-        Theme.drawSelection(ctx, LayoutBounds(seg.x + 2f + tp * segW, seg.y + 2f, segW, seg.height - 4f), 8f)
+        Theme.drawSelection(ui.ctx, LayoutBounds(seg.x + 2f + tp * segW, seg.y + 2f, segW, seg.height - 4f), 8f)
         val labels = listOf(I18n.text("Created"), I18n.text("Subscribed"), I18n.text("Albums"))
         labels.forEachIndexed { i, label ->
             val b = LayoutBounds(seg.x + 2f + i * segW, seg.y + 2f, segW, seg.height - 4f)
@@ -103,9 +123,10 @@ internal class PlaylistRail(private val screen: MusicScreen) {
             ui.text(shown, b.x + (b.width - lw) / 2f, b.y + b.height / 2f - 11f * 0.39f - 0.5f, 11f, c, Theme.FONT_SEMIBOLD)
             ui.hits += b to { selectTab(i) }
         }
+    }
 
-        // 筛选框
-        filterRect = LayoutBounds(x, seg.bottom + 8f, iw, 28f)
+    private fun drawFilter(tab: Int) {
+        val ctx = ui.ctx
         ui.card(filterRect, if (filterFocused) Theme.CARD_HOVER else Theme.CARD, 14f)
         if (filterFocused) ctx.drawShape(filterRect, ShapeStyle(Color(0f, 0f, 0f, 0f), 14f, 1f, RED))
         ctx.drawShape(LayoutBounds(filterRect.x + 10f, filterRect.y + 9f, 8f, 8f), ShapeStyle(Color(0f, 0f, 0f, 0f), 4f, 1.3f, Theme.TEXT_SECONDARY))
@@ -113,7 +134,7 @@ internal class PlaylistRail(private val screen: MusicScreen) {
         val caret = if (filterFocused && caretVisible()) "|" else ""
         val placeholder = filterText.isEmpty() && !filterFocused
         var shownText = if (placeholder) I18n.text(if (tab == 2) "Filter albums..." else "Filter playlists...") else filterText + caret
-        val maxW = filterRect.width - 30f - (if (filterText.isNotEmpty()) 18f else 0f)
+        val maxW = filterRect.width - 30f - if (filterText.isNotEmpty()) 18f else 0f
         while (shownText.length > 1 && ui.width(shownText, 11f) > maxW) shownText = shownText.substring(1)
         ui.text(shownText, filterRect.x + 26f, filterRect.y + 9f, 11f, if (placeholder) Theme.TEXT_TERTIARY else Theme.TEXT_PRIMARY)
         ui.hits += filterRect to {
@@ -126,92 +147,91 @@ internal class PlaylistRail(private val screen: MusicScreen) {
             ui.icon("×", xb.x + 9f, xb.y + 9f, 11f, Theme.TEXT_SECONDARY)
             ui.hits.add(ui.hits.size - 1, xb to { filterText = "" })     // 优先于筛选框本身
         }
+    }
 
-        val source = MusicSources.selected
-        val cloudId = CloudDrives.id(source)
-        val all = Library.playlists.filterNot { it.id == cloudId }
-        val liked = all.firstOrNull { it.owned }   // 第一个自己的歌单就是"我喜欢的音乐"
-        val key = norm(filterText)
+    private fun filteredPlaylists(tab: Int, all: List<NeteasePlaylist>, key: String): List<NeteasePlaylist> {
         fun match(p: NeteasePlaylist) = key.isEmpty() || norm(p.name).contains(key)
         if (tab == 2) Library.loadAlbums()
-        val list = when (tab) {
+        return when (tab) {
             0 -> all.filter { it.owned && match(it) }
             1 -> all.filter { !it.owned && !it.album && match(it) }   // 酷狗收藏的专辑也混在歌单列表里
             else -> Library.albums.orEmpty().filter(::match)
         }
+    }
 
-        area = LayoutBounds(rail.x + 4f, filterRect.bottom + 8f, rail.width - 8f, rail.bottom - 6f - (filterRect.bottom + 8f))
-        val rowH = 34f
-        val cloud = if (tab == 0 && key.isEmpty()) CloudDrives.entry(source) else null
-        if (list.isEmpty()) {
-            // 提示写在云盘那一行的下面，不和它叠在一起
-            val my = area.y + (if (cloud != null) rowH else 0f)
-            val loggedIn = if (source == MusicSource.NETEASE) NeteaseApi.loggedIn else NativeAccounts.get(source) != null
-            val loading = if (tab == 2) Library.albumsLoading else Library.playlistsLoading
-            val msg = when {
-                tab == 2 && !MusicSources.api(source).hasSavedAlbums -> I18n.text("Saved albums aren't available for this source")
-                loading -> I18n.text("Loading...")
-                !loggedIn -> I18n.text("Log in to see your playlists")
-                tab == 2 && Library.albumsFailed -> I18n.text("Could not read your saved albums. Please retry.")
-                key.isNotEmpty() -> I18n.text(if (tab == 2) "No albums" else "No playlists")
-                tab == 2 -> I18n.text("No saved albums")
-                all.isEmpty() -> I18n.text("No playlists")
-                tab == 0 -> I18n.text("No playlists created yet")
-                else -> I18n.text("No subscribed playlists")
-            }
-            ui.text(ui.trim(msg, iw - 8f, 11f), x + 4f, my + 6f, 11f, Theme.TEXT_TERTIARY)
-            if (loading) ui.progressBar(LayoutBounds(x + 4f, my + 24f, iw - 8f, 3f), null)
+    private fun isLoading(tab: Int) = if (tab == 2) Library.albumsLoading else Library.playlistsLoading
+
+    private fun drawEmptyState(tab: Int, source: MusicSource, key: String, noPlaylists: Boolean, y: Float) {
+        val loggedIn = if (source == MusicSource.NETEASE) NeteaseApi.loggedIn else NativeAccounts.get(source) != null
+        val loading = isLoading(tab)
+        val msg = when {
+            tab == 2 && !MusicSources.api(source).hasSavedAlbums -> I18n.text("Saved albums aren't available for this source")
+            loading -> I18n.text("Loading...")
+            !loggedIn -> I18n.text("Log in to see your playlists")
+            tab == 2 && Library.albumsFailed -> I18n.text("Could not read your saved albums. Please retry.")
+            key.isNotEmpty() -> I18n.text(if (tab == 2) "No albums" else "No playlists")
+            tab == 2 -> I18n.text("No saved albums")
+            noPlaylists -> I18n.text("No playlists")
+            tab == 0 -> I18n.text("No playlists created yet")
+            else -> I18n.text("No subscribed playlists")
         }
+        ui.text(ui.trim(msg, filterRect.width - 8f, 11f), filterRect.x + 4f, y + 6f, 11f, Theme.TEXT_TERTIARY)
+        if (loading) ui.progressBar(LayoutBounds(filterRect.x + 4f, y + 24f, filterRect.width - 8f, 3f), null)
+    }
 
-        val total = (if (cloud != null) rowH else 0f) + list.size * rowH
-        val maxScroll = max(0f, total + 6f - area.height)
+    private fun updateScroll(tab: Int, cloud: NeteasePlaylist?, list: List<NeteasePlaylist>, maxScroll: Float) {
         revealId?.let { id ->
-            val idx = if (cloud?.id == id) 0 else list.indexOfFirst { it.id == id }.let { if (it >= 0 && cloud != null) it + 1 else it }
+            val idx = if (cloud?.id == id) 0 else {
+                val index = list.indexOfFirst { it.id == id }
+                if (index >= 0 && cloud != null) index + 1 else index
+            }
             if (idx >= 0) {
-                target = idx * rowH - (area.height - rowH) / 2f
+                target = idx * rowHeight - (area.height - rowHeight) / 2f
                 pos = target.coerceIn(0f, maxScroll)
             }
-            if (idx >= 0 || !(if (tab == 2) Library.albumsLoading else Library.playlistsLoading)) revealId = null
+            if (idx >= 0 || !isLoading(tab)) revealId = null
         }
         target = target.coerceIn(0f, maxScroll)
         pos = ui.approach(pos, target, 70f).coerceIn(0f, maxScroll)
+    }
 
+    private fun drawRows(tab: Int, cloud: NeteasePlaylist?, list: List<NeteasePlaylist>, liked: NeteasePlaylist?) {
         ui.beginClip(area)
         pill.draw(ui, area.x, area.width)
         var y = area.y - pos
-
-        fun row(p: NeteasePlaylist, heart: Boolean, glyph: String) {
-            val b = LayoutBounds(area.x, y, area.width, rowH - 2f)
-            if (b.bottom > area.y && b.y < area.bottom) {
-                val active = s.page == Page.PLAYLIST && s.opened?.id == p.id
-                if (active) {
-                    pill.aim("pl:${p.id}", b)
-                } else if (ui.hover(b) && area.contains(ui.mx, ui.my)) {
-                    ui.card(b, Theme.CARD_HOVER, 10f)
-                }
-                val thumb = if (heart || p.coverUrl.isEmpty()) null else CoverCache.playlistRounded(p, 0.25f)
-                if (thumb != null) ui.drawCover(LayoutBounds(b.x + 8f, b.y + 5f, 22f, 22f), thumb)
-                else ui.icon(if (heart) "♥" else glyph, b.x + 19f, b.y + 16f, 13f, if (heart || active) RED else Theme.TEXT_SECONDARY)
-                val c = if (active || p.owned || p.album) Theme.TEXT_PRIMARY else Theme.TEXT_SECONDARY
-                ui.text(ui.trim(p.name, b.width - 48f, 12f), b.x + 40f, b.y + 10f, 12f, c, if (active) Theme.FONT_SEMIBOLD else Theme.FONT_REGULAR)
-                ui.hits += b.intersect(area) to { screen.openPlaylist(p, null, true) }
-            }
-            y += rowH
+        if (cloud != null) {
+            drawRow(cloud, y, false, "☁")
+            y += rowHeight
         }
-
-        if (cloud != null) row(cloud, false, "☁")
         for (p in list) {
             if (y > area.bottom) break
-            row(p, tab == 0 && p === liked, if (tab == 2) "◎" else "≡")
+            drawRow(p, y, tab == 0 && p === liked, if (tab == 2) "◎" else "≡")
+            y += rowHeight
         }
         ui.endClip()
+    }
 
-        if (maxScroll > 0f) {
-            val th = max(24f, area.height * area.height / (total + 6f))
-            val ty = area.y + (area.height - th) * (pos / maxScroll).coerceIn(0f, 1f)
-            ctx.drawShape(LayoutBounds(rail.right - 5f, ty, 2.5f, th), ShapeStyle(Color(1f, 1f, 1f, 0.16f), 1.25f))
+    private fun drawRow(p: NeteasePlaylist, y: Float, heart: Boolean, glyph: String) {
+        val b = LayoutBounds(area.x, y, area.width, rowHeight - 2f)
+        if (b.bottom <= area.y || b.y >= area.bottom) return
+        val active = ScreenState.page == Page.PLAYLIST && ScreenState.opened?.id == p.id
+        if (active) {
+            pill.aim("pl:${p.id}", b)
+        } else if (ui.hover(b) && area.contains(ui.mx, ui.my)) {
+            ui.card(b, Theme.CARD_HOVER, 10f)
         }
+        val thumb = if (heart || p.coverUrl.isEmpty()) null else CoverCache.playlistRounded(p, 0.25f)
+        if (thumb != null) ui.drawCover(LayoutBounds(b.x + 8f, b.y + 5f, 22f, 22f), thumb)
+        else ui.icon(if (heart) "♥" else glyph, b.x + 19f, b.y + 16f, 13f, if (heart || active) RED else Theme.TEXT_SECONDARY)
+        val c = if (active || p.owned || p.album) Theme.TEXT_PRIMARY else Theme.TEXT_SECONDARY
+        ui.text(ui.trim(p.name, b.width - 48f, 12f), b.x + 40f, b.y + 10f, 12f, c, if (active) Theme.FONT_SEMIBOLD else Theme.FONT_REGULAR)
+        ui.hits += b.intersect(area) to { screen.openPlaylist(p, null, true) }
+    }
 
+    private fun drawScrollbar(rail: LayoutBounds, total: Float, maxScroll: Float) {
+        val th = max(24f, area.height * area.height / (total + 6f))
+        val ty = area.y + (area.height - th) * (pos / maxScroll).coerceIn(0f, 1f)
+        ui.ctx.drawShape(LayoutBounds(rail.right - 5f, ty, 2.5f, th), ShapeStyle(Color(1f, 1f, 1f, 0.16f), 1.25f))
     }
 
     /** 筛选框有焦点时的按键；返回 true 表示按键被吃掉了 */

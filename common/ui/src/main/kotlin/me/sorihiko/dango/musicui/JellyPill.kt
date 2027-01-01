@@ -53,8 +53,8 @@ internal class JellyPill {
             }
             if (at != 0L) {
                 val e = (now - at).toFloat()
-                val pt = e / (if (down) 380f else 220f)
-                val pb = e / (if (down) 220f else 380f)
+                val pt = e / if (down) 380f else 220f
+                val pb = e / if (down) 220f else 380f
                 top = fromTop + (tgt.y - fromTop) * ui.easeOut(pt)
                 bot = fromBot + (tgt.bottom - fromBot) * ui.easeOut(pb)
                 if (pt >= 1f && pb >= 1f) at = 0L

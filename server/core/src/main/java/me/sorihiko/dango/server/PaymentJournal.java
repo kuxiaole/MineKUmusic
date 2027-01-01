@@ -72,9 +72,15 @@ public final class PaymentJournal implements AutoCloseable {
         execute(() -> {
             Record previous = records.get(payment.id());
             if (previous != null) {
-                if (!previous.payment.equals(payment)) { answer.complete(Result.rejected("Transaction details do not match")); return; }
+                if (!previous.payment.equals(payment)) {
+                    answer.complete(Result.rejected("Transaction details do not match"));
+                    return;
+                }
                 CompletableFuture<Result> active = running.get(payment.id());
-                if (active != null) { active.thenAccept(answer::complete); return; }
+                if (active != null) {
+                    active.thenAccept(answer::complete);
+                    return;
+                }
                 Record unsaved = unsavedReceipts.get(payment.id());
                 if (unsaved != null) finish(unsaved, answer);
                 else answer.complete(previous.result == null ? Result.unknown() : previous.result);
@@ -82,16 +88,21 @@ public final class PaymentJournal implements AutoCloseable {
             }
             long now = System.currentTimeMillis();
             if (payment.createdAt() > now + 30000 || now - payment.createdAt() > 120000) {
-                answer.complete(Result.rejected("The payment expired before it could be processed")); return;
+                answer.complete(Result.rejected("The payment expired before it could be processed"));
+                return;
             }
             try {
                 if (logEntries >= COMPACT_AFTER || now >= nextPrune || records.size() >= MAX_RECORDS) compact(now);
-                if (records.size() >= MAX_RECORDS) { answer.complete(Result.rejected("The payment journal needs administrator maintenance")); return; }
+                if (records.size() >= MAX_RECORDS) {
+                    answer.complete(Result.rejected("The payment journal needs administrator maintenance"));
+                    return;
+                }
                 append(new Record(payment, null));
             }
             catch (Exception e) {
                 LOGGER.log(System.Logger.Level.WARNING, "Could not save payment intent " + payment.id(), e);
-                answer.complete(Result.rejected("Could not save the payment record; no payment was made")); return;
+                answer.complete(Result.rejected("Could not save the payment record; no payment was made"));
+                return;
             }
             running.put(payment.id(), answer);
             try {
@@ -101,7 +112,8 @@ public final class PaymentJournal implements AutoCloseable {
                     finish(new Record(payment, settled), answer);
                 }, answer));
             } catch (Exception e) {
-                running.remove(payment.id()); answer.complete(Result.unknown());
+                running.remove(payment.id());
+                answer.complete(Result.unknown());
             }
         }, answer);
         return answer;
@@ -111,10 +123,14 @@ public final class PaymentJournal implements AutoCloseable {
         execute(() -> {
             Record record = records.get(id);
             if (record == null || running.containsKey(id) || unsavedReceipts.containsKey(id) || settled(record)) {
-                answer.complete(Result.rejected("Only an interrupted transaction can be reconciled")); return;
+                answer.complete(Result.rejected("Only an interrupted transaction can be reconciled"));
+                return;
             }
             Result result = paid ? Result.paid() : Result.rejected("Payment cancelled after administrator review");
-            try { append(new Record(record.payment, result)); answer.complete(result); }
+            try {
+                append(new Record(record.payment, result));
+                answer.complete(result);
+            }
             catch (Exception e) {
                 LOGGER.log(System.Logger.Level.WARNING, "Could not save payment reconciliation " + id, e);
                 answer.complete(Result.unknown());
@@ -164,19 +180,31 @@ public final class PaymentJournal implements AutoCloseable {
         // Publish the complete checkpoint before resetting the log. Replaying either copy is idempotent.
         StateFiles.write(file, GSON.toJson(retained));
         StateFiles.write(log, "");
-        logBytes = 0; logEntries = 0;
+        logBytes = 0;
+        logEntries = 0;
         records.clear();
         for (Record record : retained) records.put(record.payment.id(), record);
     }
     private void execute(Runnable task, CompletableFuture<Result> answer) {
-        if (closed) { answer.complete(Result.pending()); return; }
-        try { worker.execute(task); } catch (RejectedExecutionException e) { answer.complete(Result.pending()); }
+        if (closed) {
+            answer.complete(Result.pending());
+            return;
+        }
+        try {
+            worker.execute(task);
+        } catch (RejectedExecutionException e) {
+            answer.complete(Result.pending());
+        }
     }
     public CompletionStage<Void> termination() { return termination; }
     @Override public synchronized void close() {
         if (closed) return;
         closed = true;
-        worker.execute(() -> { running.values().forEach(f -> f.complete(Result.pending())); running.clear(); termination.complete(null); });
+        worker.execute(() -> {
+            running.values().forEach(f -> f.complete(Result.pending()));
+            running.clear();
+            termination.complete(null);
+        });
         worker.shutdown();
     }
 }

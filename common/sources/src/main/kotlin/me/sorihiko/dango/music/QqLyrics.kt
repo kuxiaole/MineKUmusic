@@ -28,7 +28,11 @@ object QqLyrics {
         intArrayOf(13,2,8,4,6,15,11,1,10,9,3,14,5,0,12,7,1,15,13,8,10,3,7,4,12,5,6,11,0,14,9,2,7,11,4,1,9,12,14,2,0,6,10,13,15,3,5,8,2,1,14,7,4,10,8,13,15,12,9,0,3,5,6,11))
     private fun permute(value: Long, width: Int, table: IntArray): Long {
         var result = 0L
-        for (bit in table) result = (result shl 1) or ((value ushr (width-bit)) and 1)
+        for (bit in table) {
+            val shift = width - bit
+            val selected = value ushr shift and 1
+            result = result shl 1 or selected
+        }
         return result
     }
     private fun read(data: ByteArray, offset: Int): Long {
@@ -37,7 +41,10 @@ object QqLyrics {
         return result
     }
     private fun write(value: Long, target: ByteArray, offset: Int) {
-        for ((index, at) in intArrayOf(3,2,1,0,7,6,5,4).withIndex()) target[offset+at] = (value ushr (56-index*8)).toByte()
+        for ((index, at) in intArrayOf(3, 2, 1, 0, 7, 6, 5, 4).withIndex()) {
+            val shift = 56 - index * 8
+            target[offset + at] = (value ushr shift).toByte()
+        }
     }
     private fun keys(key: ByteArray, offset: Int, reverse: Boolean): LongArray {
         val bits = permute(read(key, offset), 64, pc1)
@@ -46,8 +53,11 @@ object QqLyrics {
         val keys = LongArray(16)
         for (round in 0..15) {
             val shift = shifts[round]
-            left = ((left shl shift) or (left ushr (28-shift))) and 0xfffffff
-            right = ((right shl shift) or (right ushr (28-shift))) and 0xfffffff
+            val wrapShift = 28 - shift
+            val rotatedLeft = (left shl shift) or (left ushr wrapShift)
+            val rotatedRight = (right shl shift) or (right ushr wrapShift)
+            left = rotatedLeft and 0xfffffff
+            right = rotatedRight and 0xfffffff
             // QQ's PC2 right-half indices are displaced by one bit; the final bit is zero.
             val combined = (left shl 28) or ((right shl 1) and 0xfffffff)
             keys[if (reverse) 15-round else round] = permute(combined, 56, pc2)
@@ -65,7 +75,8 @@ object QqLyrics {
             val input = permute(right,32,expand) xor key
             var substituted = 0L
             for (box in 0..7) {
-                val six = ((input ushr (42-box*6)) and 63).toInt()
+                val shift = 42 - box * 6
+                val six = (input ushr shift and 63).toInt()
                 val row = ((six and 32) ushr 4) or (six and 1)
                 substituted = (substituted shl 4) or boxes[box][row*16+((six ushr 1) and 15)].toLong()
             }

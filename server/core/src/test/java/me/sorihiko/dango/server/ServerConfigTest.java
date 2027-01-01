@@ -13,14 +13,16 @@ class ServerConfigTest {
 
     @Test void idlePlaylistDefaultsOffAndChecksBothSourcesOnReload() throws Exception {
         var original = ServerConfig.load(plugins);
-        assertTrue(original.idlePlaylist().isEmpty()); assertEquals(30, original.idleDelaySeconds());
+        assertTrue(original.idlePlaylist().isEmpty());
+        assertEquals(30, original.idleDelaySeconds());
         Path file = plugins.resolve("config.properties");
         String header = "server-id=" + original.serverId() + "\n";
         Files.writeString(file, header + "idle-delay-seconds=0\nidle-playlist=netease:42, qq:AbC01\n");
         var loaded = ServerConfig.load(plugins, original);
         assertEquals("netease:42", loaded.idlePlaylist().getFirst().key());
         assertEquals("qq:AbC01", loaded.idlePlaylist().getLast().key());
-        assertEquals(0, loaded.idleDelaySeconds()); assertEquals(loaded, ServerConfig.load(plugins));
+        assertEquals(0, loaded.idleDelaySeconds());
+        assertEquals(loaded, ServerConfig.load(plugins));
         for (String setting : new String[]{"idle-delay-seconds=-1", "idle-delay-seconds=3601", "idle-playlist=qq:bad MID",
                 "idle-playlist=netease:0", "idle-playlist=netease:01", "idle-playlist=other:2", "idle-playlist=qq:a,",
                 "idle-playlist=" + "qq:a,".repeat(100) + "qq:b"}) {
@@ -32,13 +34,16 @@ class ServerConfigTest {
 
     @Test void chargingDefaultsToDisabledWithKuCurrency() throws Exception {
         ServerConfig config = ServerConfig.load(plugins);
-        assertFalse(config.requestFeeEnabled()); assertEquals(BigDecimal.ZERO, config.requestPrice());
-        assertEquals("KU\u5e01", config.currencyName()); assertFalse(config.economyBridgeOnly());
+        assertFalse(config.requestFeeEnabled());
+        assertEquals(BigDecimal.ZERO, config.requestPrice());
+        assertEquals("KU\u5e01", config.currencyName());
+        assertFalse(config.economyBridgeOnly());
     }
     @Test void priceCurrencyAndBackendModeCanBeConfigured() throws Exception {
         Files.writeString(plugins.resolve("config.properties"), "request-fee-enabled=true\nrequest-fee-amount=2.50\ncurrency-name=Fixture credits\neconomy-bridge-only=true\neconomy-bridge-secret=synthetic-configuration-secret-for-tests\n");
         ServerConfig config = ServerConfig.load(plugins);
-        assertEquals(new BigDecimal("2.5"), config.requestPrice()); assertEquals("Fixture credits", config.currencyName());
+        assertEquals(new BigDecimal("2.5"), config.requestPrice());
+        assertEquals("Fixture credits", config.currencyName());
         assertTrue(config.economyBridgeOnly());
     }
     @Test void priceRequiresNonNegativeAmountsWithAtMostTwoDecimalPlaces() throws Exception {

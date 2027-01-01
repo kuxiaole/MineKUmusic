@@ -8,6 +8,7 @@ import kotlin.math.sqrt
 
 /** Local audio facts. No account, provider metadata, file extension or new decoder dependency. */
 internal object AudioAnalysis {
+    private const val FLAC_SAMPLE_MASK = (1L shl 36) - 1
     private fun checkActive(active: () -> Boolean) { if (!active()) throw CancellationException() }
 
     /** Read compressed stream timing without decoding the whole song into PCM. Zero means unknown. */
@@ -15,10 +16,11 @@ internal object AudioAnalysis {
         checkActive(active)
         val measured = when (Mp3Probe.kind(bytes)) {
             "flac" -> {
-                if (bytes.size < 42 || (bytes[4].toInt() and 127) != 0) 0L else {
+                val blockType = if (bytes.size >= 42) bytes[4].toInt() and 127 else -1
+                if (blockType != 0) 0L else {
                     val packed = ByteBuffer.wrap(bytes, 18, 8).long
                     val rate = packed ushr 44
-                    val samples = packed and ((1L shl 36) - 1)
+                    val samples = packed and FLAC_SAMPLE_MASK
                     if (rate in 8000..192000 && samples > 0) samples * 1000 / rate else 0L
                 }
             }

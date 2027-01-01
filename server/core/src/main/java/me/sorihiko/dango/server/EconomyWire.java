@@ -23,7 +23,8 @@ public final class EconomyWire {
         byte[] payload = GSON.toJson(message).getBytes(StandardCharsets.UTF_8);
         if (payload.length > 8000) throw new IllegalArgumentException("Economy message is too large");
         byte[] signature = sign(payload), output = Arrays.copyOf(signature, signature.length + payload.length);
-        System.arraycopy(payload, 0, output, signature.length, payload.length); return output;
+        System.arraycopy(payload, 0, output, signature.length, payload.length);
+        return output;
     }
     public Message decode(byte[] bytes) {
         if (bytes.length <= 32 || bytes.length > 8032) throw new IllegalArgumentException("Invalid economy message");
@@ -53,7 +54,9 @@ public final class EconomyWire {
     }
     private byte[] sign(byte[] data) {
         try {
-            Mac mac = Mac.getInstance("HmacSHA256"); mac.init(new SecretKeySpec(key, "HmacSHA256")); return mac.doFinal(data);
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(key, "HmacSHA256"));
+            return mac.doFinal(data);
         } catch (Exception e) { throw new IllegalStateException("Could not authenticate the economy bridge", e); }
     }
 }

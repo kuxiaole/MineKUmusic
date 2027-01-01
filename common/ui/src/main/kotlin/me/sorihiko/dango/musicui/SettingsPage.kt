@@ -155,7 +155,9 @@ internal class SettingsPage(private val screen: MusicScreen, private val module:
             return
         }
         if (ScreenState.settingsTab == sections.lastIndex) { about.scroll(wheel); return }
-        target =(target + (if (wheel > 0) -60f else 60f) * (if (DangoClient.platform.ctrlDown) 4f else 1f)).coerceIn(0f, maxScroll)
+        val step = if (wheel > 0) -60f else 60f
+        val speed = if (DangoClient.platform.ctrlDown) 4f else 1f
+        target = (target + step * speed).coerceIn(0f, maxScroll)
     }
 
     fun stopDrag() {
@@ -446,7 +448,7 @@ internal class SettingsPage(private val screen: MusicScreen, private val module:
         pickS = if (mx <= 0f) 0f else d / mx
         if (d > 0f) {
             pickH = when (mx) {
-                r -> 60f * (((g - b) / d) % 6f)
+                r -> 60f * ((g - b) / d % 6f)
                 g -> 60f * ((b - r) / d + 2f)
                 else -> 60f * ((r - g) / d + 4f)
             }
@@ -666,7 +668,7 @@ internal class SettingsPage(private val screen: MusicScreen, private val module:
                 val on = s.groups.first().owner.enabled && master.get()
                 ui.ctx.drawShape(LayoutBounds(b.right - 16f, b.y + 12f, 6f, 6f), ShapeStyle(if (on) Theme.GREEN else Theme.TRACK, 3f))
             }
-            val textW = b.width - 24f - (if (master != null) 14f else 0f)
+            val textW = b.width - 24f - if (master != null) 14f else 0f
             ui.text(ui.trim(I18n.text(s.title), textW, 12.5f, Theme.FONT_SEMIBOLD), b.x + 12f, b.y + 8f, 12.5f,
                 if (active) Theme.TEXT_PRIMARY else Theme.TEXT_SECONDARY, if (active) Theme.FONT_SEMIBOLD else Theme.FONT_MEDIUM)
             ui.text(ui.trim(I18n.text(s.sub), b.width - 24f, 9.5f), b.x + 12f, b.y + 25f, 9.5f, Theme.TEXT_TERTIARY)
@@ -877,7 +879,7 @@ internal class SettingsPage(private val screen: MusicScreen, private val module:
             val sw = ui.width(s, 11f, Theme.FONT_SEMIBOLD)
             val hot = ui.hover(vb)
             if (hot) ui.card(LayoutBounds(b.right - sw - 6f, cy - 10f, sw + 6f, 20f), Theme.CARD_HOVER, 6f)
-            ui.text(s, b.right - sw - (if (hot) 3f else 0f), cy - 11f * 0.39f - 0.5f, 11f,
+            ui.text(s, b.right - sw - if (hot) 3f else 0f, cy - 11f * 0.39f - 0.5f, 11f,
                 if (active) RED else if (hot) Theme.TEXT_PRIMARY else Theme.TEXT_SECONDARY, Theme.FONT_SEMIBOLD)
         }
         ui.hits += vb.intersect(clip) to { startEdit(r) }

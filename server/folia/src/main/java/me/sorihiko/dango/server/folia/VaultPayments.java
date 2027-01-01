@@ -15,7 +15,9 @@ final class VaultPayments implements EconomyService {
     private final Map<UUID, Player> players;
     private final PaymentJournal journal;
     VaultPayments(Plugin plugin, Map<UUID, Player> players, Path directory) throws Exception {
-        this.plugin = plugin; this.players = players; journal = new PaymentJournal(directory);
+        this.plugin = plugin;
+        this.players = players;
+        journal = new PaymentJournal(directory);
     }
     @Override public String route(UUID player) {
         if (!players.containsKey(player)) throw new IllegalStateException("The player is not connected to this economy server");
@@ -30,11 +32,17 @@ final class VaultPayments implements EconomyService {
     private CompletionStage<Result> withdraw(Payment payment) {
         CompletableFuture<Result> answer = new CompletableFuture<>();
         Player player = players.get(payment.playerId());
-        if (player == null || !plugin.isEnabled()) { answer.complete(Result.rejected("The player left before payment; no payment was made")); return answer; }
+        if (player == null || !plugin.isEnabled()) {
+            answer.complete(Result.rejected("The player left before payment; no payment was made"));
+            return answer;
+        }
         Runnable retired = () -> answer.complete(Result.rejected("The player left before payment; no payment was made"));
         try {
             var task = player.getScheduler().run(plugin, ignored -> {
-                if (!plugin.isEnabled() || !player.isOnline()) { retired.run(); return; }
+                if (!plugin.isEnabled() || !player.isOnline()) {
+                    retired.run();
+                    return;
+                }
                 try {
                     answer.complete(VaultAccess.withdraw(plugin, player, payment));
                 } catch (LinkageError unavailable) {

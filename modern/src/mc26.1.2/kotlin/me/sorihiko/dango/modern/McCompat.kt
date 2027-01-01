@@ -68,7 +68,7 @@ internal object GlCache {
     }
 
     fun colorMask(r: Boolean, g: Boolean, b: Boolean, a: Boolean) {
-        val mask = (if (r) 1 else 0) or (if (g) 2 else 0) or (if (b) 4 else 0) or (if (a) 8 else 0)
+        val mask = (if (r) 1 else 0) or (if (g) 2 else 0) or (if (b) 4 else 0) or if (a) 8 else 0
         GlStateManager._colorMask(mask)
     }
 }

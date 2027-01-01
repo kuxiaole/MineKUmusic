@@ -64,7 +64,7 @@ internal class ArtistPage(private val screen: MusicScreen) {
     }
 
     fun scroll(wheel: Int) {
-        aboutTarget = (aboutTarget + (if (wheel > 0) -60f else 60f)).coerceIn(0f, aboutMax)
+        aboutTarget = (aboutTarget + if (wheel > 0) -60f else 60f).coerceIn(0f, aboutMax)
     }
 
     fun draw(page: LayoutBounds) {
@@ -178,7 +178,7 @@ internal class ArtistPage(private val screen: MusicScreen) {
             var x = 0
             while (x < img.width) {
                 val argb = img.getRGB(x, y)
-                if ((argb ushr 24) >= 128) {
+                if (argb ushr 24 >= 128) {
                     val pr = (argb shr 16) and 0xFF
                     val pg = (argb shr 8) and 0xFF
                     val pb = argb and 0xFF
@@ -345,7 +345,7 @@ internal class ArtistPage(private val screen: MusicScreen) {
         )
         // 标签一样宽：按最宽的那个（文字 + 数量）
         val tabW = max(104f, tabs.maxOf { (label, count) ->
-            ui.width(label, 12f, Theme.FONT_SEMIBOLD) + 28f + (if (count != null) ui.width(count.toString(), 10f, Theme.FONT_SEMIBOLD) + 6f else 0f)
+            ui.width(label, 12f, Theme.FONT_SEMIBOLD) + 28f + if (count != null) ui.width(count.toString(), 10f, Theme.FONT_SEMIBOLD) + 6f else 0f
         })
         val bar = LayoutBounds(page.x, y, tabW * tabs.size + 8f, 32f)
         ui.card(bar, Theme.CARD, 11f)
@@ -360,7 +360,7 @@ internal class ArtistPage(private val screen: MusicScreen) {
             if (i != tab && ui.hover(b)) ui.card(b, Theme.CARD_HOVER, 8f)
         }
         val stretch = min(18f, abs(tabPill.v) * 6f)
-        val px = bar.x + 4f + p.coerceIn(-0.06f, tabs.size - 0.94f) * tabW - (if (tabPill.v > 0f) stretch else 0f)
+        val px = bar.x + 4f + p.coerceIn(-0.06f, tabs.size - 0.94f) * tabW - if (tabPill.v > 0f) stretch else 0f
         ui.ctx.drawShape(LayoutBounds(px, bar.y + 4f, tabW + stretch, 24f), ShapeStyle(RED, 8f))
         tabs.forEachIndexed { i, (label, count) ->
             val b = LayoutBounds(bar.x + 4f + i * tabW, bar.y + 4f, tabW, 24f)

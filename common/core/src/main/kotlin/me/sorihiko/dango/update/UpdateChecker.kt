@@ -52,7 +52,7 @@ object UpdateChecker {
             val v = p.getProperty("version", "").trim()
             val t = p.getProperty("target", "").trim()
             // 没经过构建替换的占位符也当作读不到
-            (if (v.startsWith("$")) "" else v) to (if (t.startsWith("$")) "" else t)
+            (if (v.startsWith("$")) "" else v) to if (t.startsWith("$")) "" else t
         } catch (_: Exception) {
             "" to ""
         }
